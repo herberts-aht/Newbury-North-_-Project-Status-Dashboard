@@ -631,7 +631,7 @@ function bind(){
   for(const zone of ['strong','moderate','marginal'])slider(zone+'Range',(a,t)=>{
     const band=a.radioMode==='2.4'||a.radioMode==='5'?a.radioMode:a.editBand==='5'?'5':'2.4';
     const ranges=C.zoneRanges(a,band),value=Number(t.value);
-    ranges[zone]=zone==='strong'?clamp(value,5,ranges.moderate):zone==='moderate'?clamp(value,ranges.strong,ranges.marginal):clamp(value,ranges.moderate,250);
+    ranges[zone]=zone==='strong'?clamp(value,.5,ranges.moderate):zone==='moderate'?clamp(value,ranges.strong,ranges.marginal):clamp(value,ranges.moderate,250);
     a.zoneRanges={...a.zoneRanges,[band]:ranges};t.value=ranges[zone];$(zone+'RangeValue').textContent=ranges[zone];
   });
   slider('apRotation',(a,t)=>{a.rot=Number(t.value);$('directionValue').textContent=t.value;});

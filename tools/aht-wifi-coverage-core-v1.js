@@ -16,17 +16,17 @@
       return 1;
     });
   }
-  const radiusPts=(ap,pointsPerFoot)=>clamp(Number(ap.rangeFt)||60,5,500)*pointsPerFoot;
+  const radiusPts=(ap,pointsPerFoot)=>clamp(Number(ap.rangeFt)||60,.5,500)*pointsPerFoot;
   const ZONES=['strong','moderate','marginal'];
   const RADIO_BANDS=['2.4','5'];
   // The two radios start with illustrative, editable ranges. These are not
   // calibrated propagation estimates or promises of measured RSSI.
   function zoneRanges(ap,band='2.4'){
-    const reference=clamp(Number(ap.rangeFt)||60,5,250);
+    const reference=clamp(Number(ap.rangeFt)||60,.5,250);
     const factors=band==='5'?[.30,.50,.75]:[.42,.67,1];
     const saved=ap.zoneRanges?.[band]||{};
     const r={};
-    ZONES.forEach((zone,i)=>{const n=Number(saved[zone]);r[zone]=clamp(Number.isFinite(n)&&n>0?n:Math.round(reference*factors[i]),5,250);});
+    ZONES.forEach((zone,i)=>{const n=Number(saved[zone]);r[zone]=clamp(Number.isFinite(n)&&n>0?n:Math.round(reference*factors[i]*2)/2,.5,250);});
     r.moderate=Math.max(r.moderate,r.strong);
     r.marginal=Math.max(r.marginal,r.moderate);
     return r;
