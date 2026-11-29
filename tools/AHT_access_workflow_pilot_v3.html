@@ -598,6 +598,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="aht-drawing-key-v1.js?v=20261125-legend2"></script>
+<script src="aht-drawing-compatibility-v1.js?v=20261129-1"></script>
 <script src="aht-pdf-layers-v1.js?v=20261129-1"></script>
 <script src="aht-layered-pdf-setup-v1.js?v=20261129-2"></script>
 <script src="aht-discipline-layered-export-v1.js?v=20261129-1"></script>
@@ -622,6 +623,7 @@ let previewOn = false, presetIdx = CFG.preview ? CFG.preview.defaultPreset : 0, 
 let zoom = 1, tx = 0, ty = 0;
 let undoStack = [], redoStack = [];
 let pendingLoad = null;
+let drawingIdentity = {};
 
 // AHT_DRAWING_ROTATION_V1: rotations are relative to each source PDF page's own rotation.
 // Markers always use the VIEWPORT coordinates of their saved page orientation.
@@ -1098,9 +1100,12 @@ $('fileInput').onchange = async e => {
   status('Reading ' + f.name + '…');
   try {
     const buf = await f.arrayBuffer();
-    pdfBytes = new Uint8Array(buf.slice(0));
+
     pageRotations = pendingLoad ? {...(pendingLoad.pageRotations || {})} : {};
-    pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
+    const candidate = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
+    const identity = await AHTDrawingCompatibility.describe(candidate,new Uint8Array(buf));
+    if(pendingLoad&&!AHTDrawingCompatibility.accept(pendingLoad,{...identity,pdfName:f.name},pendingLoad.markers)){e.target.value='';status('Drawing load cancelled. Saved work remains pending.');return;}
+    pdfDoc=candidate; drawingIdentity=identity; pdfBytes=new Uint8Array(buf.slice(0));
     pdfName = f.name; $('fileName').textContent = f.name;
     const ps = $('pageSel'); ps.innerHTML = '';
     for (let i = 1; i <= pdfDoc.numPages; i++) { const o = document.createElement('option'); o.value = i; o.textContent = 'Page ' + i; ps.appendChild(o); }
@@ -1774,19 +1779,20 @@ $('viewport').addEventListener('pointercancel',()=>{
 // ---------- save / load ----------
 function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 const baseName = () => (pdfName || 'plan').replace(/\.pdf$/i, '');
-$('saveBtn').onclick = () => { download(baseName() + ' - ' + CFG.fileTag + ' work.json', new Blob([JSON.stringify({ tool: CFG.fileTag, version: 1, activeDoorId, pdfName, page: pageNum, inchesPerFt, calPtsPerFt: calibratedPtsPerFt, pageRotations, ahtLayers: ahtLayerVisibility, drawingKey:window.ahtDrawingKey?.serialize(), markers }, null, 1)], { type: 'application/json' })); status('Saved. Reload this file later with “Load work…”.'); };
+$('saveBtn').onclick = () => { download(baseName() + ' - ' + CFG.fileTag + ' work.json', new Blob([JSON.stringify({ tool: CFG.fileTag, version: 1, activeDoorId, pdfName, ...drawingIdentity, page: pageNum, inchesPerFt, calPtsPerFt: calibratedPtsPerFt, pageRotations, ahtLayers: ahtLayerVisibility, drawingKey:window.ahtDrawingKey?.serialize(), markers }, null, 1)], { type: 'application/json' })); status('Saved. Reload this file later with “Load work…”.'); };
 $('loadBtn').onclick = () => $('loadInput').click();
 $('loadInput').onchange = e => {
   const f = e.target.files[0]; if (!f) return; const r = new FileReader();
-  r.onload = () => { try {
+  r.onload = async () => { try {
     const o = JSON.parse(r.result); if (!Array.isArray(o.markers)) throw new Error('not a work file');
+    if(pdfDoc&&!AHTDrawingCompatibility.accept(o,{...drawingIdentity,pdfName},o.markers)){status('Work load cancelled.');return;}
     ahtLayerVisibility={...(o.ahtLayers||{})};ahtRefreshLayerControls();
     window.ahtDrawingKey?.restore(o.drawingKey, o.pdfLegend === true);
 
     if (o.tool && o.tool !== CFG.fileTag) { if (!confirm('This work file was saved from a different tool (' + o.tool + '). Load anyway?')) return; }
     const okM = m => DEV[m.type] || isAnnotation(m); const bad = o.markers.filter(m => !okM(m)).length; const ms = o.markers.filter(okM);
     if (pdfDoc) { pushUndo(); markers = ms; nextId = Math.max(0, ...ms.map(m => m.id)) + 1; if (o.calPtsPerFt) calibratedPtsPerFt = o.calPtsPerFt; else { calibratedPtsPerFt = null; if (o.inchesPerFt) inchesPerFt = o.inchesPerFt; } buildScaleSel(null); sel.clear(); pageRotations={...(o.pageRotations || {})}; void openPage(false).then(()=>fit()).catch(console.error); status('Loaded ' + ms.length + ' devices' + (o.pdfName && o.pdfName !== pdfName ? ' (saved against “' + o.pdfName + '”; make sure the right plan is open).' : '.')); }
-    else { pendingLoad = { markers: ms, page: o.page, inchesPerFt: o.inchesPerFt, calPtsPerFt: o.calPtsPerFt, pageRotations: o.pageRotations || {} }; status('Work loaded (' + ms.length + ' devices). Now choose the plan PDF' + (o.pdfName ? ': ' + o.pdfName : '') + '.'); }
+    else { pendingLoad = { pdfName:o.pdfName,pdfHash:o.pdfHash,pageCount:o.pageCount,pageDimensions:o.pageDimensions,markers: ms, page: o.page, inchesPerFt: o.inchesPerFt, calPtsPerFt: o.calPtsPerFt, pageRotations: o.pageRotations || {} }; status('Work loaded (' + ms.length + ' devices). Now choose the plan PDF' + (o.pdfName ? ': ' + o.pdfName : '') + '.'); }
     if (bad) status($('status').textContent + ' ' + bad + ' unknown devices skipped.');
   } catch (err) { status('Could not read that work file: ' + err.message); } };
   r.readAsText(f); e.target.value = '';
