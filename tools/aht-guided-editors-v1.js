@@ -42,7 +42,7 @@
     const place = $('placeSection');
     const review = $('reviewSection');
     const exportArea = $('exportSection');
-    const drawingKey = (editor === 'access' || editor === 'shades') ? $('drawingKeySection') : null;
+    const drawingKey = (editor === 'access' || editor === 'shades' || editor === 'lighting') ? $('drawingKeySection') : null;
     const plan = $('planSection');
     if (!sidebar || !header || !details || !selected || !place || !review || !exportArea || !plan) return;
     if ($('ahtGuidedSteps')) return;
