@@ -678,7 +678,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="aht-drawing-key-v1.js?v=20261125-monitor1"></script>
-<script src="aht-drawing-compatibility-v1.js?v=20261129-1"></script>
+<script src="aht-drawing-compatibility-v1.js?v=20261129-2"></script>
 <script src="aht-drawing-alignment-v1.js?v=20261129-3"></script>
 <script src="aht-pdf-layers-v1.js?v=20261129-1"></script>
 <script src="aht-layered-pdf-setup-v1.js?v=20261129-2"></script>
@@ -1236,7 +1236,7 @@ $('fileInput').onchange = async e => {
 
     const candidate = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
     const identity = await AHTDrawingCompatibility.describe(candidate,new Uint8Array(buf));
-    if(pendingLoad&&!AHTDrawingCompatibility.accept(pendingLoad,{...identity,pdfName:f.name},pendingLoad.markers)){e.target.value='';status('Drawing load cancelled. Saved work remains pending.');return;}
+    if(pendingLoad&&!await AHTDrawingCompatibility.acceptOwner(pendingLoad,{...identity,pdfName:f.name},pendingLoad.markers)){e.target.value='';status('Drawing load cancelled. Saved work remains pending.');return;}
     pdfDoc=candidate; drawingIdentity=identity; pdfBytes=new Uint8Array(buf.slice(0));
     pdfName = f.name; $('fileName').textContent = f.name;
     const ps = $('pageSel'); ps.innerHTML = '';
@@ -1897,7 +1897,7 @@ $('loadInput').onchange = e => {
   const f = e.target.files[0]; if (!f) return; const r = new FileReader();
   r.onload = async () => { try {
     const o = JSON.parse(r.result); if (!Array.isArray(o.markers)) throw new Error('not a work file');
-    if(pdfDoc&&!AHTDrawingCompatibility.accept(o,{...drawingIdentity,pdfName},o.markers)){status('Work load cancelled.');return;}
+    if(pdfDoc&&!await AHTDrawingCompatibility.acceptOwner(o,{...drawingIdentity,pdfName},o.markers)){status('Work load cancelled.');return;}
     window.ahtDrawingKey?.restore(o.drawingKey);
     if (o.tool && o.tool !== CFG.fileTag && !(CFG.fileTag === 'Device Locations' && o.tool === 'Speakers')) { if (!confirm('This work file was saved from a different tool (' + o.tool + '). Load anyway?')) return; }
     const okM = m => DEV[m.type] || m.type === 'area'||m.type==='arrow_note'; const bad = o.markers.filter(m => !okM(m)).length; const ms = o.markers.filter(okM);
