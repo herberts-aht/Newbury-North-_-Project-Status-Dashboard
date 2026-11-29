@@ -8,8 +8,10 @@
   const DEFAULT_LAYERS=[
     {id:'poles',name:'Camera Poles & Mounts'},
     {id:'cameras',name:'Cameras & Video Door Stations'},
-    {id:'coverage',name:'Camera Viewing Areas'},
+    {id:'coverage',name:'Camera Viewing Areas - Fills'},
+    {id:'coverage_borders',name:'Camera Viewing Angle Borders'},
     {id:'lidar',name:'LiDAR Detection'},
+    {id:'lidar_outlines',name:'LiDAR 360 Dotted Outlines'},
     {id:'omni',name:'Senstar OmniTrax'},
     {id:'notes',name:'Notes & Proposed Changes'},
     {id:'key',name:'Drawing Key - Combined'}

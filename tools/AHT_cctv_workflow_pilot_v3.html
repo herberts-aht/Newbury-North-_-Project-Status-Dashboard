@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>AHT CCTV Camera Markup Tool · Security V3.5.11</title>
+<title>AHT CCTV Camera Markup Tool · Security V3.5.12</title>
+<!-- AHT_CCTV_V3_5_12: separate switchable LiDAR dotted outlines and camera viewing-area borders -->
 <!-- AHT_CCTV_V3_5_11: optional-content layered PDF export beta; standard export preserved -->
 <!-- AHT_CCTV_V3_5_10: visible project-linked SharePoint button using authenticated dashboard picker API -->
 <!-- AHT_CCTV_V3_5_9: use the same authenticated project-PDF picker bridge as the other four markup editors -->
@@ -863,15 +864,15 @@ button, input, select, textarea { outline-offset:2px; }
           <label class="chk"><input type="checkbox" id="showAllCameraCones" checked><span>Show all camera viewing cones</span></label>
           <label class="chk"><input type="checkbox" id="showAllLidar360Fills" checked><span>Show all LiDAR 360 circle fills</span></label>
           <label class="chk"><input type="checkbox" id="showAllLidar360Outlines" checked><span>Show all LiDAR 360 dotted outlines</span></label>
-          <div class="muted">These switches control the drawing and PDF, not the saved device positions. Each LiDAR also has its own dotted-outline switch.</div>
+          <div class="muted">These switches control the drawing and standard PDF. For layered PDF export, the outline switches set whether the corresponding PDF layers start visible; recipients can turn them back on in Acrobat or Bluebeam. Each LiDAR still has its own dotted-outline switch.</div>
         </div>
       </div>
       <label class="chk pdf-view-option"><input type="checkbox" id="pdfViewChk" checked><span>Include illustrative camera viewing areas in PDF</span></label>
       <!-- AHT_PDF_LEGEND_TOGGLE_V3: opt-in PDF title/device legend -->
       <div class="muted export-help" style="margin-bottom:9px">Off by default. Leave unchecked to keep the plan clear; your actual notes and markups still export.</div>
       <button id="pdfBtn" class="primary full export-main">Export Marked-Up PDF</button>
-       <button type="button" id="pdfLayerBtn" class="full" style="margin-top:8px;border:2px solid #3175a7;color:#174c76;font-weight:800">Export Layered PDF (Beta)</button>
-       <div class="muted export-help">Layered PDF contains independent Camera, Camera Coverage, Camera Pole, LiDAR, OmniTrax, Notes and Drawing Key layers. Every saved device category is included regardless of editor visibility. The architectural drawing stays visible. Use Acrobat or Bluebeam to toggle layers; Mac Preview does not expose these controls. The combined Drawing Key always lists all included device types and has its own switchable layer.</div>
+       <button type="button" id="pdfLayerBtn" class="full" hidden disabled style="display:none;margin-top:8px;border:2px solid #3175a7;color:#174c76;font-weight:800">Export Layered PDF (Private Beta)</button>
+       <div id="pdfLayerPrivateHelp" class="muted export-help" hidden style="display:none">Layered PDF separates Cameras, Poles, Viewing-Area Fills, Viewing-Angle Borders, LiDAR Devices, LiDAR 360 Dotted Outlines, OmniTrax, Notes and the Drawing Key. Every saved device category is included regardless of editor visibility. The architectural drawing stays visible. Use Acrobat or Bluebeam to toggle layers; Mac Preview does not expose these controls. The combined Drawing Key always lists all included device types and has its own switchable layer. Layered export is currently available only to the signed-in System Owner through the dashboard.</div>
       <div class="muted export-help">Teal = initial layout; orange = proposed changes. Viewing areas are illustrative only and not validated engineering coverage.</div>
 
       <div class="minor-label export-label">Save or Resume Editing</div>
@@ -907,7 +908,7 @@ button, input, select, textarea { outline-offset:2px; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="aht-drawing-key-v1.js?v=20261125-legend2"></script>
-<script src="aht-pdf-layers-v1.js?v=20261129-1"></script>
+<script src="aht-pdf-layers-v1.js?v=20261129-2"></script>
 <script>
 // AHT_CCTV_V3_5_8: AHT-style single scrolling sidebar with sticky jump navigation.
 // Move original DOM nodes, never clone them: all IDs, handlers, JSON and export remain.
@@ -2926,9 +2927,56 @@ $('csvBtn').onclick = () => {
 
 // ---------- export marked-up PDF ----------
 function hexRgb(h, PDFLib) { const n = parseInt(h.slice(1), 16); return PDFLib.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
+// Private rollout: only show layered export inside an authenticated Dashboard
+// tools iframe after a server-verified Entra owner check. Direct tool URLs and
+// other users retain the ordinary PDF export.
+let layeredPdfAuthorized=false;
+async function refreshPrivateLayeredExport(){
+  const btn=$('pdfLayerBtn');
+  btn.hidden=true;btn.disabled=true;btn.style.display='none';btn.onclick=null;
+  const help=$('pdfLayerPrivateHelp');
+  if(help){help.hidden=true;help.style.display='none';}
+  try{
+    const host=window.parent!==window?window.parent:null;
+    const access=host?.AHTLayeredPdfAccess;
+    if(typeof access?.eligible!=='function'||!access.eligible()||
+       typeof access.check!=='function')return;
+    // This entry point is visible only to the dashboard's signed-in System
+    // Owner. Everyone else (and direct tool URLs) retain standard export.
+    const enable=()=>{
+      layeredPdfAuthorized=true;
+      btn.textContent='Export Layered PDF (Private Beta)';
+      btn.disabled=false;
+      btn.onclick=()=>exportMarkedPdf(true);
+    };
+    btn.hidden=false;btn.style.display='block';
+    const help=$('pdfLayerPrivateHelp');
+    if(help){help.hidden=false;help.style.display='block';}
+    btn.textContent='Enable Layered PDF (Private Beta)';
+    btn.disabled=true;
+    if(await access.check({interactive:false})){enable();return;}
+    // Consent or an expired Microsoft session may require a user gesture.
+    btn.disabled=false;
+    btn.onclick=async ()=>{
+      btn.disabled=true;btn.textContent='Checking owner access…';
+      try{
+        if(await access.check({interactive:true})){enable();return;}
+      }catch(error){console.warn('Layered PDF authorization unavailable:',error);}
+      btn.textContent='Enable Layered PDF (Private Beta)';
+      btn.disabled=false;
+      status('Private layered PDF is unavailable until Microsoft owner access is verified. Standard PDF export still works.');
+    };
+  }catch(error){
+    console.warn('Private layered PDF pilot unavailable:',error?.message||error);
+  }
+}
+void refreshPrivateLayeredExport();
 $('pdfBtn').onclick=()=>exportMarkedPdf(false);
-$('pdfLayerBtn').onclick=()=>exportMarkedPdf(true);
 async function exportMarkedPdf(layered=false) {
+  if(layered&&!layeredPdfAuthorized){
+    status('Layered PDF export is a private System Owner pilot. Open this tool through the signed-in AHT Project Control dashboard.');
+    return;
+  }
   if (!pdfBytes || !vp) { status('Choose a plan first.'); return; }
   const missing=unidentifiedChanges(); if(missing.length&&!confirm(missing.length+' change(s) are not yet identified by room / area.\n\nYou can export this layout as a draft, but these changes will not be fully described or grouped in the tracked review.\n\nTo identify them, choose Review Changes > Identify next outstanding change.\n\nExport the draft PDF anyway?'))return;
   status(layered?'Building interactive layered PDF…':'Building PDF for all drawing pages…');
@@ -2936,7 +2984,9 @@ async function exportMarkedPdf(layered=false) {
     const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
     const doc = await PDFDocument.load(pdfBytes.slice(0));
     const pages = doc.getPages();
-    const pdfLayers=layered?window.AHTPdfLayers.create(doc,PDFLib):null;
+    const pdfLayers=layered?window.AHTPdfLayers.create(doc,PDFLib,{
+      visibility:{coverage_borders:cameraOutlinesOn(),lidar_outlines:showLidar360Outlines()}
+    }):null;
     const font = await doc.embedFont(StandardFonts.HelveticaBold);
     let annotatedPages = 0;
     // Apply user-selected page orientations to the exported COPY, including pages with no markups.
@@ -2976,6 +3026,17 @@ async function exportMarkedPdf(layered=false) {
       else { opt.borderWidth = 0; } // fill-only paths must not acquire a black outline
       page.drawSvgPath(d, opt);
     };
+    // Layered PDF: coverage fills and outlines can be toggled separately.
+    // Standard export preserves its existing combined fill+border rendering.
+    const drawCameraCoverage=(pts,fill,fillAlpha,stroke,strokeAlpha,width,dash)=>{
+      if(!layered){
+        polygon(pts,fill,fillAlpha,cameraOutlinesOn()?stroke:null,
+          cameraOutlinesOn()?strokeAlpha:0,width,dash);
+        return;
+      }
+      if(fill&&fillAlpha>0)inLayer('coverage',()=>polygon(pts,fill,fillAlpha,null,0,0));
+      if(stroke)inLayer('coverage_borders',()=>polygon(pts,null,0,stroke,strokeAlpha,width,dash));
+    };
     const text = (str, vx, vy, size, color, center) => {
       const w = font.widthOfTextAtSize(str, size);
       const dx = Math.cos(ang), dy = Math.sin(ang);
@@ -2990,7 +3051,12 @@ async function exportMarkedPdf(layered=false) {
       const drawOutline = (layered||showLidar360Outlines()) && m.showOutline !== false;
       if (!drawFill && !drawOutline) return; // keep symbol, skip hidden coverage entirely
       const col=hexRgb(m.circleColor,PDFLib);
-      inLayer('lidar',()=>polygon(lidar360Poly(m,vp),drawFill?col:null,drawFill?lidar360FillAlpha(m):0,drawOutline?col:null,1,lidar360Width(m),[3,6]));
+      const shape=lidar360Poly(m,vp);
+      if(layered){
+        if(drawFill)inLayer('lidar',()=>polygon(shape,col,lidar360FillAlpha(m),null,0,0));
+        if(drawOutline)inLayer('lidar_outlines',()=>polygon(shape,null,0,col,1,lidar360Width(m),[3,6]));
+      }else inLayer('lidar',()=>polygon(shape,drawFill?col:null,
+        drawFill?lidar360FillAlpha(m):0,drawOutline?col:null,1,lidar360Width(m),[3,6]));
     });
     // CCTV viewing areas are useful for review. Draw beneath device icons if requested.
     if(layered||(showCameraCones()&&$('pdfViewChk').checked)) PM.forEach(m=>{
@@ -2998,10 +3064,14 @@ async function exportMarkedPdf(layered=false) {
       if(!m.showRange||!dev?.preview)return;
       const spec=previewSpec(dev,m), paint=pStyle(dev,m);
       const styled=cameraAreaPaint(paint);
-      inLayer('coverage',()=>{
-      if(m.extraOn===true){const ex=cameraExtensionStyle(m,styled);polygon(previewPoly(m,extraPreviewSpec(spec,m)),hexRgb(ex.color,PDFLib),ex.fillOpacity,cameraOutlinesOn()?hexRgb(ex.color,PDFLib):null,cameraOutlinesOn()?ex.strokeOpacity:0,1.5,ex.dash?[2,5]:undefined);}
-      polygon(previewPoly(m,spec),hexRgb(styled.fill,PDFLib),styled.fillOpacity,cameraOutlinesOn()?hexRgb(styled.stroke,PDFLib):null,styled.strokeOpacity,Math.max(1.2,iconBase()*0.08));
-      });
+      if(m.extraOn===true){
+        const ex=cameraExtensionStyle(m,styled);
+        drawCameraCoverage(previewPoly(m,extraPreviewSpec(spec,m)),hexRgb(ex.color,PDFLib),
+          ex.fillOpacity,hexRgb(ex.color,PDFLib),ex.strokeOpacity,1.5,ex.dash?[2,5]:undefined);
+      }
+      drawCameraCoverage(previewPoly(m,spec),hexRgb(styled.fill,PDFLib),
+        styled.fillOpacity,hexRgb(styled.stroke,PDFLib),styled.strokeOpacity,
+        Math.max(1.2,iconBase()*0.08));
     });
     const white = rgb(1, 1, 1), black = rgb(0.1, 0.1, 0.1);
     const wPdf = (t, f) => font.widthOfTextAtSize(t, f);
@@ -3065,12 +3135,18 @@ async function exportMarkedPdf(layered=false) {
             if(h.tier>1)text('A'+h.tier,pos.x+headSize*.35,pos.y+headSize*.66,dm*.26,rgb(.15,.2,.27),false);
             });return;
           }
-          if((layered||(showCameraCones()&&$('pdfViewChk').checked))&&h.showRange!==false){inLayer('coverage',()=>{
+          if((layered||(showCameraCones()&&$('pdfViewChk').checked))&&h.showRange!==false){
             const sp=headPreviewSpec(m,h,dm),st=headPreviewStyle(m,h);
             const styled=cameraAreaPaint(st);
-            if(h.extraOn===true){const ex=cameraExtensionStyle(h,styled),origin={x:pos.x,y:pos.y,rot:poleHeadAimAngle(m,h)};polygon(previewPoly(origin,extraPreviewSpec(sp,h)),hexRgb(ex.color,PDFLib),ex.fillOpacity,cameraOutlinesOn()?hexRgb(ex.color,PDFLib):null,cameraOutlinesOn()?ex.strokeOpacity:0,1.5,ex.dash?[2,5]:undefined);}
-            polygon(previewPoly({x:pos.x,y:pos.y,rot:poleHeadAimAngle(m,h)},sp),hexRgb(styled.fill,PDFLib),styled.fillOpacity,(layered||cameraOutlinesOn())?hexRgb(styled.stroke,PDFLib):null,styled.strokeOpacity,1.3);
-          });}
+            const origin={x:pos.x,y:pos.y,rot:poleHeadAimAngle(m,h)};
+            if(h.extraOn===true){
+              const ex=cameraExtensionStyle(h,styled);
+              drawCameraCoverage(previewPoly(origin,extraPreviewSpec(sp,h)),hexRgb(ex.color,PDFLib),
+                ex.fillOpacity,hexRgb(ex.color,PDFLib),ex.strokeOpacity,1.5,ex.dash?[2,5]:undefined);
+            }
+            drawCameraCoverage(previewPoly(origin,sp),hexRgb(styled.fill,PDFLib),
+              styled.fillOpacity,hexRgb(styled.stroke,PDFLib),styled.strokeOpacity,1.3);
+          }
           inLayer('cameras',()=>{
           polygon(previewPoly({x:pos.x,y:pos.y},{kind:'circle',angle:360,rpt:headSize*.52}),rgb(1,1,1),1,rgb(.2,.24,.28),1,Math.max(1,dm*.065));
           drawIconPdf(headDev,pos.x,pos.y,headSize,polygon,text,hexRgb,PDFLib);
