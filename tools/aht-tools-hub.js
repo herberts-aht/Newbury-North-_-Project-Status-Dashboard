@@ -17,12 +17,12 @@
   if (!(menu && panel && frame && title && back && pageHeader && toolbar)) return;
 
   const tools = Object.freeze({
-    lighting: {name: 'Lighting / Keypads / PIR', path: 'tools/AHT_pir_tool_flow_v9_9.html?v=20261129-fileflow3'},
-    shades: {name: 'Shades & Drapery', path: 'tools/AHT_shades_tool_pilot_v3.html?v=20261129-fileflow3'},
-    cctv: {name: 'CCTV Cameras', path: 'tools/AHT_cctv_workflow_pilot_v3.html?v=20261129-fileflow3'},
-    devices: {name: 'Device Locations', path: 'tools/AHT_device_locations_pilot_v1.html?v=20261129-fileflow3'},
-    wifi: {name: 'Wi-Fi Heat Map', path: 'tools/AHT_wifi_heatmap_pilot_v1.html?v=20261129-fileflow3'},
-    access: {name: 'Access Control', path: 'tools/AHT_access_workflow_pilot_v3.html?v=20261129-fileflow3'},
+    lighting: {name: 'Lighting / Keypads / PIR', path: 'tools/AHT_pir_tool_flow_v9_9.html?v=20261129-fileflow4'},
+    shades: {name: 'Shades & Drapery', path: 'tools/AHT_shades_tool_pilot_v3.html?v=20261129-fileflow4'},
+    cctv: {name: 'CCTV Cameras', path: 'tools/AHT_cctv_workflow_pilot_v3.html?v=20261129-fileflow4'},
+    devices: {name: 'Device Locations', path: 'tools/AHT_device_locations_pilot_v1.html?v=20261129-fileflow4'},
+    wifi: {name: 'Wi-Fi Heat Map', path: 'tools/AHT_wifi_heatmap_pilot_v1.html?v=20261129-fileflow4'},
+    access: {name: 'Access Control', path: 'tools/AHT_access_workflow_pilot_v3.html?v=20261129-fileflow4'},
     labels: {name: 'Wire Label Printer', path: 'tools/AHT_Wire_Label_Print_Tool.html?v=20261030-label-sharepoint-v1'},
     forms: {name: 'Project Forms', path: 'tools/aht-project-forms.html'}
   });
