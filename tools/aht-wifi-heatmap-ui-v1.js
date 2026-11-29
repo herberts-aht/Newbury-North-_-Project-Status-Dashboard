@@ -107,6 +107,7 @@ function obstructionLabelPosition(w){
   return {anchor:center,x:center[0]+Number(w.labelDx??32),y:center[1]+Number(w.labelDy??-24)};
 }
 function updateMode(){for(const [id,active] of [['selectBtn',tool==='select'],['placeBtn',tool==='ap'],['addWall',tool==='wall'],['reshapeBtn',tool==='reshape'],['bulkSelectBtn',bulkMode]])$(id).classList.toggle('active',active);
+  document.querySelectorAll('[data-ap-kind]').forEach(btn=>{const active=tool==='ap'&&btn.dataset.apKind===$('newKind').value;btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));});
   $('bulkSelectBtn').setAttribute('aria-pressed',bulkMode?'true':'false');
   $('bulkSelectBtn').textContent=bulkMode?'✓ Done Selecting':'□ Bulk Select / Box';
   $('viewport').style.cursor=tool==='select'?(bulkMode?'crosshair':'grab'):'crosshair';
@@ -586,7 +587,7 @@ function bind(){
   $('openBtn').onclick=()=>$('pdfFile').click();$('pdfFile').onchange=e=>{const f=e.target.files?.[0];if(f)void openPdf(f);e.target.value='';};
   $('pageSel').onchange=e=>{pageNum=Number(e.target.value);void renderPage();};
   $('scaleSel').onchange=e=>{state.scaleInch=Number(e.target.value);draw();};
-  $('selectBtn').onclick=()=>setMode('select');$('placeBtn').onclick=()=>setMode('ap');$('addWall').onclick=()=>setMode('wall');
+  $('selectBtn').onclick=()=>setMode('select');$('placeBtn').onclick=()=>setMode('ap');document.querySelectorAll('[data-ap-kind]').forEach(btn=>{btn.onclick=()=>{$('newKind').value=btn.dataset.apKind;setMode('ap');};});$('addWall').onclick=()=>setMode('wall');
   const toggleBulkPicking=()=>{if(bulkMode){bulkMode=false;bulkGuideStage=selectedItems().length?'actions':null;}
     else{bulkMode=true;bulkGuideStage='pick';}
     setMode('select');updateBulkGuide();
