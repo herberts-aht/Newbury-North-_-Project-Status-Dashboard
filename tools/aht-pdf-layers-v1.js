@@ -35,7 +35,7 @@
     for(const item of definitions){
       if(!item||!/^[a-z][a-z0-9_-]*$/.test(item.id)||refs.has(item.id))
         throw Error('Invalid or duplicate PDF layer id.');
-      const ref=ctx.register(ctx.obj({Type:k('OCG'),Name:PDFString.of(item.name),Intent:k('View')}));
+      const ref=ctx.register(ctx.obj({Type:k('OCG'),Name:(PDFLib.PDFHexString?.fromText ? PDFLib.PDFHexString.fromText(item.name) : PDFString.of(item.name)),Intent:k('View')}));
       refs.set(item.id,ref);names.set(item.id,item.name);
       ocgs.push(ref);order.push(ref);
       if(visibility[item.id]===false)off.push(ref);else on.push(ref);
