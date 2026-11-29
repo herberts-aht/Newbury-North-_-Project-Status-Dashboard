@@ -160,7 +160,15 @@ const style=document.createElement('style');style.textContent=
 '#sidebar #ahtSaveDrawingRevision{border:1px solid #28865b!important;color:#23764e!important;background:#fff!important;box-shadow:none!important;outline-color:#28865b!important}'+
 '#sidebar #ahtSaveDrawingRevision:hover{background:#eaf6ef!important;border-color:#28865b!important}'+
 '#sidebar #ahtSaveDrawingRevision{min-height:38px;white-space:normal;font-weight:700}'+
-'#sidebar #selectBtn{min-width:0!important;width:100%!important;min-height:32px!important;height:auto!important;white-space:normal!important;line-height:1.25!important;padding:6px 4px!important;overflow:visible!important}'+
+'#sidebar #ahtEditingToolbar,#sidebar .aht-quick-actions,#sidebar #workflow .edit-controls{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;align-items:stretch!important}'+
+'#sidebar .edit-history-bar{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;grid-column:1/-1;margin:6px 0 0!important}'+
+'#sidebar .aht-quick-actions .edit-history-bar{margin:0!important}'+
+'#sidebar #selectBtn,#sidebar #undoBtn,#sidebar #redoBtn{box-sizing:border-box!important;min-width:0!important;width:100%!important;min-height:32px!important;height:32px!important;margin:0!important;padding:5px 4px!important;font-size:11px!important;line-height:1.2!important;white-space:normal!important;overflow:visible!important;border-radius:5px!important;align-self:stretch}'+
+'#sidebar #selectBtn{grid-column:1/-1!important;display:block!important;font-weight:800!important;border:1px solid #21776e!important;background:#edf8f5!important;color:#14665c!important}'+
+'#sidebar #selectBtn.on,#sidebar #selectBtn.active{background:#21776e!important;color:#fff!important;border-color:#21776e!important}'+
+'#sidebar #undoBtn,#sidebar #redoBtn{font-weight:700!important;border:1px solid #a9c2d5!important;background:#f4f8fb!important;color:#244d70!important}'+
+'#sidebar #undoBtn:not(:disabled):hover,#sidebar #redoBtn:not(:disabled):hover{background:#e6f1f8!important}'+
+'#sidebar #undoBtn:disabled,#sidebar #redoBtn:disabled{opacity:.45!important;cursor:default!important}'+
 '#sidebar #ahtStickyControls,#sidebar #ahtStickyWorkflowStack,#sidebar #ahtGuided,#sidebar #workflow{overflow:visible!important;max-height:none!important;flex-shrink:0}'+
 '#sidebar .workflow-step,#sidebar .aht-step-block,#sidebar #openSection,#sidebar #placeSection,#sidebar #adjustSection,#sidebar #wallsSection,#sidebar #reviewSection,#sidebar #drawingKeySection,#sidebar #exportSection{scroll-margin-top:var(--aht-file-sticky-height,260px)!important}'+
 '#sidebar #ahtStickyControls .aht-workflow-grid,#sidebar #ahtGuidedSteps .aht-guided-grid,#sidebar #ahtGuided .grid,#sidebar #workflow .steps{grid-template-columns:repeat(3,minmax(0,1fr))!important}';
