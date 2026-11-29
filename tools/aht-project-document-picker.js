@@ -482,10 +482,10 @@
         /^tools\/AHT_Wire_Label_Print_Tool\.html(?:[?#]|$)/.test(activeFrame.getAttribute('src')||''));
       const input=labelEditor
         ? session.editor.document.getElementById('file')
-        : session.editor.document.getElementById('fileInput');
+        : (session.editor.document.getElementById('fileInput') || session.editor.document.getElementById('pdfFile'));
       if (!input) throw new Error('The editor PDF input is not available.');
-      const editorName=labelEditor ? null : session.editor.document.getElementById('fileName');
-      if (editorName && !/no file chosen/i.test(editorName.textContent || '') &&
+      const editorName=labelEditor ? null : (session.editor.document.getElementById('fileName') || session.editor.document.getElementById('fileLabel'));
+      if (editorName && !/no file chosen|no plan loaded/i.test(editorName.textContent || '') &&
           !window.confirm('Loading another PDF may invalidate existing markups. Export your marked-up PDF and Save Work (JSON) first. Replace the current drawing?')) return;
       busy(true);
       showStatus(`Loading ${item.name} from SharePoint…`);
