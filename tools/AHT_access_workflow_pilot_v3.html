@@ -308,6 +308,7 @@
 <link rel="stylesheet" href="aht-guided-editors-v1.css?v=1" data-aht-guided="v1">
 <script src="aht-change-log-xlsx.js"></script>
 <link rel="stylesheet" href="aht-drawing-shell-v1.css?v=20261129-ui1">
+<link rel="stylesheet" href="aht-layered-pdf-setup-v1.css?v=20261129-1">
 </head>
 <body>
 <div id="app">
@@ -563,7 +564,7 @@
       <div class="step-heading"><span class="step-number">5</span><h2>Save / Share</h2></div>
       <!-- AHT_PDF_LEGEND_TOGGLE_V3: opt-in PDF title/device legend -->
       <div class="muted export-help" style="margin-bottom:9px">Off by default. Leave unchecked to keep the plan clear; your actual notes and markups still export.</div>
-      <button id="pdfBtn" class="primary full export-main">Export Marked-Up PDF</button>
+      <button id="pdfBtn" class="primary full export-main">Export Marked-Up PDF</button><button id="pdfLayerBtn" type="button" hidden disabled style="display:none">Layered PDF</button>
       <div class="muted export-help">Includes a door-by-door device / system schedule appended to the PDF. This is a preliminary coordination markup, not a hardware specification.</div>
 
       <div class="minor-label export-label">Save or Resume Editing</div>
@@ -597,6 +598,9 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="aht-drawing-key-v1.js?v=20261125-legend2"></script>
+<script src="aht-pdf-layers-v1.js?v=20261129-1"></script>
+<script src="aht-layered-pdf-setup-v1.js?v=20261129-2"></script>
+<script src="aht-discipline-layered-export-v1.js?v=20261129-1"></script>
 <script>
 const CFG = {"title":"AHT Access Control / Door Systems Markup Tool","fileTag":"Access","iconScale":1.2,"devices":[{"key":"opening","label":"Door / Opening","style":"diamond","color":"#b4dced","fill":"#ffffff","textColor":"#185782","glyph":"D","kind":"point","group":"Door / Opening"},{"key":"ac","label":"Access control point (AC)","style":"diamond","color":"#ffff99","fill":"#ffffff","textColor":"#999b37","glyph":"AC","kind":"point","group":"Control / Panels"},{"key":"reader","label":"Card / credential reader","style":"tile","color":"#6a3d9a","fill":"#ffffff","textColor":"#6a3d9a","glyph":"CR","kind":"point","group":"Credential / Entry"},{"key":"readerkp","label":"Reader + keypad","style":"tile","color":"#8e44ad","fill":"#ffffff","textColor":"#8e44ad","glyph":"RK","kind":"point","group":"Credential / Entry"},{"key":"keypad","label":"PIN keypad","style":"tile","color":"#7e55bb","fill":"#ffffff","textColor":"#7e55bb","glyph":"KP","kind":"point","group":"Credential / Entry"},{"key":"biometric","label":"Biometric reader","style":"tile","color":"#7254a1","fill":"#ffffff","textColor":"#7254a1","glyph":"BIO","kind":"point","group":"Credential / Entry"},{"key":"strike","label":"Electric strike / lock","style":"tile","color":"#34495e","fill":"#ffffff","textColor":"#34495e","glyph":"EL","kind":"point","group":"Locks / Hardware"},{"key":"maglock","label":"Magnetic lock","style":"tile","color":"#315c7e","fill":"#ffffff","textColor":"#315c7e","glyph":"ML","kind":"point","group":"Locks / Hardware"},{"key":"eleclock","label":"Electrified lockset / lever","style":"tile","color":"#506c83","fill":"#ffffff","textColor":"#506c83","glyph":"LS","kind":"point","group":"Locks / Hardware"},{"key":"panic","label":"Electrified panic hardware","style":"tile","color":"#667f90","fill":"#ffffff","textColor":"#667f90","glyph":"PH","kind":"point","group":"Locks / Hardware"},{"key":"rex","label":"Request-to-exit sensor","style":"tile","color":"#1b9aaa","fill":"#ffffff","textColor":"#1b9aaa","glyph":"REX","kind":"point","group":"Egress / Monitoring"},{"key":"rexbtn","label":"Request-to-exit push button","style":"tile","color":"#188c91","fill":"#ffffff","textColor":"#188c91","glyph":"PB","kind":"point","group":"Egress / Monitoring"},{"key":"dc","label":"Door position contact","style":"tile","color":"#7f8c8d","fill":"#ffffff","textColor":"#7f8c8d","glyph":"DC","kind":"point","group":"Egress / Monitoring"},{"key":"emrelease","label":"Emergency door release","style":"tile","color":"#ad4848","fill":"#ffffff","textColor":"#ad4848","glyph":"ER","kind":"point","group":"Egress / Monitoring"},{"key":"fireinterface","label":"Fire / life-safety interface","style":"tile","color":"#ae6b4b","fill":"#ffffff","textColor":"#ae6b4b","glyph":"FA","kind":"point","group":"Egress / Monitoring"},{"key":"cb","label":"Call box / intercom","style":"tile","color":"#9f7fff","fill":"#ffffff","textColor":"#9f7fff","glyph":"CB","kind":"point","group":"Intercom / Automation"},{"key":"videointercom","label":"Video intercom","style":"tile","color":"#7963c4","fill":"#ffffff","textColor":"#7963c4","glyph":"VI","kind":"point","group":"Intercom / Automation"},{"key":"dooroperator","label":"Automatic door operator","style":"tile","color":"#ba8e4c","fill":"#ffffff","textColor":"#ba8e4c","glyph":"DO","kind":"point","group":"Intercom / Automation"},{"key":"pushplate","label":"ADA / push-to-open plate","style":"tile","color":"#bf9b3c","fill":"#ffffff","textColor":"#bf9b3c","glyph":"ADA","kind":"point","group":"Intercom / Automation"},{"key":"controller","label":"Door controller / interface","style":"tile","color":"#42757b","fill":"#ffffff","textColor":"#42757b","glyph":"CTL","kind":"point","group":"Control / Panels"},{"key":"power","label":"Power supply / enclosure","style":"tile","color":"#6f717a","fill":"#ffffff","textColor":"#6f717a","glyph":"PS","kind":"point","group":"Control / Panels"},{"key":"other","label":"Other / custom device","style":"tile","color":"#6b7b96","fill":"#ffffff","textColor":"#6b7b96","glyph":"DEV","kind":"point","group":"Other"},{"key":"addmark","label":"ADDED device (green ring)","style":"addring","color":"#39ff14","fill":"#ffffff","textColor":"#39ff14","glyph":"","kind":"point","group":"Annotations","overlay":true},{"key":"rmmark","label":"REMOVE existing (red ring + X)","style":"rmring","color":"#e00000","fill":"#ffffff","textColor":"#e00000","glyph":"","kind":"point","group":"Annotations","overlay":true}],"preview":null};
 const NS = 'http://www.w3.org/2000/svg';
@@ -1870,13 +1874,19 @@ $('ahtXlsxBtn').onclick = async () => {
 
 // ---------- export marked-up PDF ----------
 function hexRgb(h, PDFLib) { const n = parseInt(h.slice(1), 16); return PDFLib.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
-$('pdfBtn').onclick = async () => {
+const disciplineLayers=[{"id":"openings","name":"Doors & Openings"},{"id":"entry","name":"Credential / Entry"},{"id":"locks","name":"Locks / Hardware"},{"id":"egress","name":"Egress / Monitoring"},{"id":"intercom","name":"Intercom / Automation"},{"id":"control","name":"Control / Panels"},{"id":"other","name":"Other Devices"},{"id":"notes","name":"Notes & Changes"},{"id":"areas","name":"Design Areas"},{"id":"key","name":"Drawing Key - Combined"}];
+const disciplineLayerFor=m=>({'Door / Opening':'openings','Credential / Entry':'entry','Locks / Hardware':'locks','Egress / Monitoring':'egress','Intercom / Automation':'intercom','Control / Panels':'control','Other':'other'})[DEV[m.type]?.group]||'notes';
+$('pdfBtn').onclick=()=>exportDisciplinePdf();
+async function exportDisciplinePdf(settings=null){
+ if(settings&&!await window.AHTDisciplineLayeredExport.authorized()){status('System Owner verification required.');return false;}
   if (!pdfBytes || !vp) { status('Choose a plan first.'); return; }
   const missing=markers.filter(m=>!isAnnotation(m)&&!(m.note||attachedDoor(m)|| (m.type==='opening'&&m.doorCode))); if(missing.length&&!confirm(missing.length+' markups have no room/area. Export anyway?'))return;
   status('Building PDF for all drawing pages…');
   try {
     const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
     const doc = await PDFDocument.load(pdfBytes.slice(0));
+    const layers=settings?window.AHTPdfLayers.create(doc,PDFLib,settings):null;
+    const inLayer=(page,id,draw)=>!layers?draw():layers.refs.has(id)?layers.withLayer(page,id,draw):undefined;
     const originalPages = doc.getPages();
     const font = await doc.embedFont(StandardFonts.HelveticaBold);
     let markedPages = 0;
@@ -1891,7 +1901,7 @@ $('pdfBtn').onclick = async () => {
     // AHT_MULTIPAGE_EXPORT_OTHER_TOOLS_V1: preserve every source page, use each sheet's PDF.js viewport.
     // Process the original pages only (Access Control adds schedule pages afterwards).
     for (let exportPageNum = 1; exportPageNum <= originalPages.length; exportPageNum++) {
-      const forThisPage = markers.filter(m => (m.page || 1) === exportPageNum && ahtLayerShown(m));
+      const forThisPage = markers.filter(m => (m.page || 1) === exportPageNum && (layers||ahtLayerShown(m)));
       if (!forThisPage.length) continue;
       const page = originalPages[exportPageNum - 1];
       const pdfJsPage = await pdfDoc.getPage(exportPageNum);
@@ -1919,12 +1929,12 @@ $('pdfBtn').onclick = async () => {
     // Illustrative PIR range preview is screen-only; intentionally omitted from PDF.
     const white = rgb(1, 1, 1), black = rgb(0.1, 0.1, 0.1);
     const wPdf = (t, f) => font.widthOfTextAtSize(t, f);
-    areas.forEach(m => { const r = areaRect(m), col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(); const rp = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
-      polygon(rp, col, m.shade == null ? 0.12 : m.shade, null, 0, 0); polygon(rp, null, 0, col, 1, sw, [sw * 4, sw * 3]); });
+    areas.forEach(m => inLayer(page,'areas',()=>{ const r = areaRect(m), col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(); const rp = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
+      polygon(rp, col, m.shade == null ? 0.12 : m.shade, null, 0, 0); polygon(rp, null, 0, col, 1, sw, [sw * 4, sw * 3]); }));
     PM.forEach(m => {
       const dev = ahtBulkDisplayDev(DEV[m.type],m); if (!dev) return; const c = hexRgb(dev.color, PDFLib);
       const dm = d0 * (m.size || 1);
-      if (dev.kind === 'relocate') {
+      inLayer(page,disciplineLayerFor(m),()=>{if (dev.kind === 'relocate') {
         const pts=relocVisiblePoints(m,dm), col=hexRgb(/^#[0-9a-fA-F]{6}$/.test(m.arrowColor||'')?m.arrowColor:DEV.relocate.color,PDFLib);
         const {stroke:sw,radius:r,head}=moveArrowGeometry(dm);
         pts.slice(1).forEach((b,i)=>{const a=conv(...pts[i]), z=conv(...b);page.drawLine({start:{x:a[0],y:a[1]},end:{x:z[0],y:z[1]},thickness:sw,color:col});});
@@ -1939,15 +1949,16 @@ $('pdfBtn').onclick = async () => {
         drawIconPdf(actualDev(dev,m), m.x, m.y, dm, polygon, text, hexRgb, PDFLib);
         // Door/opening IDs belong in the appended PDF schedule and CSV, not beside floorplan symbols.
       }
+      });
       // Room labels are editor-only; detailed room information remains in PDF schedule and CSV.
     });
-    areas.forEach(m => { const col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(), G = callGeom(m, wPdf, vp);
+    areas.forEach(m => inLayer(page,'areas',()=>{ const col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(), G = callGeom(m, wPdf, vp);
       if (G.leader) { const a = conv(G.lx, G.ly), b = conv(G.leader[0], G.leader[1]); page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: Math.max(1, sw * 0.7), color: col }); }
       polygon([[G.bx, G.by], [G.bx + G.w, G.by], [G.bx + G.w, G.by + G.h], [G.bx, G.by + G.h]], rgb(1, 1, 1), 0.95, col, 1, sw * 0.8);
-      G.lines.forEach((t, i) => text(t, G.lx, G.base(i), G.fs, col, true)); });
+      G.lines.forEach((t, i) => text(t, G.lx, G.base(i), G.fs, col, true)); }));
 
     // AHT_ARROW_NOTE_V1: export notes per sheet in the same coordinate space as the source PDF.
-    notes.forEach(m=>{
+    notes.forEach(m=>inLayer(page,'notes',()=>{
       const G=arrowNoteGeom(m,wPdf,vp),col=hexRgb(m.color||ARROW_NOTE_COLOR,PDFLib),txt=hexRgb(m.textColor||m.color||ARROW_NOTE_COLOR,PDFLib),fill=hexRgb(m.fillColor||'#ffffff',PDFLib);
       noteTargets(m).forEach(tip=>{const A=arrowNoteGeom(m,wPdf,vp,tip);
         const start=conv(...A.start),end=conv(...A.end);
@@ -1956,11 +1967,12 @@ $('pdfBtn').onclick = async () => {
       });
       polygon([[G.bx,G.by],[G.bx+G.w,G.by],[G.bx+G.w,G.by+G.h],[G.bx,G.by+G.h]],fill,m.fillOpacity==null?.95:Number(m.fillOpacity),col,1,G.stroke*.75);
       G.lines.forEach((line,i)=>{const clean=String(line).replace(/[^\x20-\x7e]/g,'?');text(clean,G.lx,G.base(i),G.fs,txt,true);});
-    });
+    }));
 
-    window.ahtDrawingKey?.drawPdf({pageNumber:exportPageNum,viewport:vp,page,conv,polygon,text,rgb,drawIconPdf,hexRgb,PDFLib});
+    inLayer(page,'key',()=>window.ahtDrawingKey?.drawPdf({pageNumber:exportPageNum,viewport:vp,page,conv,polygon,text,rgb,drawIconPdf,hexRgb,PDFLib}));
     } // End drawing-page annotation pass. The door schedule below is generated once.
     // Detailed linked opening/device schedule (separate PDF pages, not overlaid on floorplans).
+    if(!layers){
     const bodyFont=await doc.embedFont(StandardFonts.Helvetica);
     let sheet=null, ypos=0;const pageW=612,pageH=792;
     const ascii=t=>String(t??'').replace(/[\u2010-\u2015]/g,'-').replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/[^\x20-\x7e]/g,'?');
@@ -1998,11 +2010,14 @@ $('pdfBtn').onclick = async () => {
         if(m.systemTags||m.side||m.hardware||m.changeComment)row([m.systemTags,m.side,m.hardware,m.changeComment].filter(Boolean).join(' | '),4);
       }
     }
+    }
     const out = await doc.save({ useObjectStreams: false });
-    download(baseName() + ' - ' + CFG.fileTag + ' (marked up).pdf', new Blob([out], { type: 'application/pdf' }));
+    download(baseName() + ' - ' + CFG.fileTag + (layers?' (interactive layers)':' (marked up)')+'.pdf', new Blob([out], { type: 'application/pdf' }));
     status('Exported all ' + originalPages.length + ' drawing pages (' + markedPages + ' marked), plus the opening/device schedule. Original PDF is untouched.');
+    return true;
   } catch (err) { console.error(err); status('Export failed: ' + err.message); }
-};
+}
+window.AHTDisciplineLayeredExport.install({definitions:disciplineLayers,storageKey:'aht:access:layered-pdf-setup:v1',ready:()=>!!(pdfBytes&&vp),onExport:exportDisciplinePdf,status});
 function drawIconPdf(dev, cx, cy, d, polygon, text, hexRgb, PDFLib) {
   const P = iconParts(dev, cx, cy, d);
   P.polys.forEach(p => polygon(p.pts, p.fill ? hexRgb(p.fill, PDFLib) : null, 1, p.stroke ? hexRgb(p.stroke, PDFLib) : null, 1, p.sw));
