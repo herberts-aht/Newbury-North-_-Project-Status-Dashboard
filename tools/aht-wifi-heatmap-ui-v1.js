@@ -327,6 +327,13 @@ async function openPdf(file){try{resetSharp();status('Opening '+file.name+'…')
     await renderPage();
     if(pendingWarning)status(pendingWarning);
   }catch(e){console.error(e);status('Could not open PDF: '+e.message);}}
+window.AHTOpenSavedRevision=async(file,o)=>{
+ if(!o||o.tool!=='AHT Wi-Fi Heat Map'||!Array.isArray(o.devices)||!Array.isArray(o.walls))throw Error('Wrong discipline work file.');
+ const bytes=new Uint8Array(await file.arrayBuffer()),candidate=await pdfjsLib.getDocument({data:bytes.slice()}).promise;
+ try{const identity=await AHTDrawingCompatibility.describe(candidate,bytes);const check=AHTDrawingCompatibility.compare(o,{...identity,pdfName:file.name},[...o.devices,...o.walls,...(o.poles||[])]);if(check.blocks.length||!o.pdfHash||o.pdfHash!==identity.pdfHash)throw Error('Saved source PDF does not match editable work. '+check.blocks.join(' '));}finally{await candidate.destroy();}
+ pendingLoad=null;await openPdf(file);if(pdfName!==file.name||drawingIdentity.pdfHash!==o.pdfHash)throw Error('Drawing load did not complete.');
+ await applyWork(o);await renderPage();status('Saved revision opened: '+file.name);return true;
+};
 window.AHTSourceDrawing=()=>pdfBytes&&pdfDoc?{name:pdfName,blob:new Blob([pdfBytes],{type:'application/pdf'})}:null;
 function download(name,blob){if(window.AHTNamedExport?.capture(name,blob))return;const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=name;document.body.append(link);link.click();setTimeout(()=>{URL.revokeObjectURL(link.href);link.remove();},1500);}
 function workData(){return {tool:'AHT Wi-Fi Heat Map',version:5,pdfName,pdfHash,...drawingIdentity,page:pageNum,scaleInch:state.scaleInch,

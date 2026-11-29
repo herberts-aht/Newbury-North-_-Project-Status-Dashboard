@@ -16,7 +16,7 @@
   const LIMIT_DISCOVERY_PAGES = 12;
   const MAX_FILE_BYTES = 100 * 1024 * 1024; // avoid a surprise browser memory spike
   const ui = {};
-  let saveRequest=null,writing=false;
+  let saveRequest=null,writing=false,revisionTool=null;
   const session = {
     editor: null, selection: null, project: null, location: null,
     site: null, drive: null, root: null, crumbs: [],
@@ -202,7 +202,7 @@
   }
   function close(result=null) {
     if(writing)return;
-    const request=saveRequest;saveRequest=null;
+    const request=saveRequest;saveRequest=null;revisionTool=null;
     session.generation++;
     session.editor = null;
     session.project = null;
@@ -276,7 +276,7 @@
   }
   function renderItems(items, isSearch, counts) {
     ui.list.replaceChildren();
-    const visible = items.filter(item => item.folder || (!saveRequest && item.file && /\.pdf$/i.test(clean(item.name))));
+    const visible = items.filter(item => (!isSearch&&item.folder) || (revisionTool?item.file&&item.name==='AHT_Revision.json':!saveRequest&&item.file&&/\.pdf$/i.test(clean(item.name))));
     visible.sort((a,b) => Number(Boolean(b.folder))-Number(Boolean(a.folder)) || clean(a.name).localeCompare(clean(b.name)));
     if (!visible.length) { messageRow(saveRequest?'No subfolders. You can save in this folder.':isSearch ? 'No matching PDFs found.' : 'No PDF files or subfolders here.'); return; }
     for (const item of visible) {
@@ -284,7 +284,7 @@
       const folder = Boolean(item.folder);
       entry.appendChild(el('span','aht-doc-item-icon',folder?'📁':'📄'));
       const desc = el('div'); desc.style.minWidth='0';
-      desc.append(el('span','aht-doc-item-name',item.name));
+      desc.append(el('span','aht-doc-item-name',revisionTool&&!folder?(item.revisionName||session.crumbs.at(-1)?.name||item.name):item.name));
       const metadata = isSearch && item.displayPath ? item.displayPath :
         folder ? 'Open folder' :
         [item.lastModifiedDateTime ? new Date(item.lastModifiedDateTime).toLocaleDateString() : '',
@@ -294,7 +294,7 @@
       entry.addEventListener('click',() => {
         if (session.busy) return;
         if (folder) { if (!isSearch) enterFolder(item); }
-        else openPDF(item);
+        else if(revisionTool)openRevision(item);else openPDF(item);
       });
       ui.list.appendChild(entry);
     }
@@ -432,13 +432,14 @@
       session.root=root;
       text(ui.context,`${where.office} office · ${where.library} library · ${root.name}${where.folder || where.folderId ? ' (verified)' : ' (auto-matched)'}`);
       session.crumbs=[{id:root.id,name:root.name}];
-      if(saveRequest)await restoreDestination(token);
+      if(saveRequest)await restoreDestination(token);else if(revisionTool)await restoreRevisionDestination(token);
       await loadCurrentFolder();
     } catch(error) {
       if (token===session.generation) { messageRow('Unable to open this project.'); showStatus(error.message||error,true); }
     } finally { if (token===session.generation) busy(false); }
   }
   async function searchProject() {
+    if(revisionTool)return searchRevisions();
     const q=clean(ui.search.value).toLocaleLowerCase();
     if (q.length<2) { showStatus('Enter at least two filename characters before searching.',true); return; }
     const token=++session.generation;
@@ -531,16 +532,16 @@
       if(token===session.generation) showStatus(error.message||error,true);
     } finally { if(token===session.generation) busy(false); }
   }
-  async function openForEditor(win,request=null) {
+  async function openForEditor(win,request=null,revision=null) {
     if(!hasEditorAccess()) { window.alert('SharePoint documents are available to authorized Editors and Administrators only.'); return false; }
     const frame=document.querySelector('#aht-tools-hub [data-aht-hub-frame]');
     if(!frame || frame.contentWindow!==win || frame.getAttribute('src')==='about:blank') {
       window.alert('Open this PDF tool through the dashboard first.'); return false;
     }
     if(writing||saveRequest)return false;
-    buildUI();saveRequest=request;
-    text(ui.heading,request?'Save Drawing Revision to SharePoint':'Open a SharePoint Drawing');
-    text(ui.subtitle,request?'Choose a verified project folder for this new revision package.':'Choose an assigned project, then browse its PDFs.');
+    buildUI();saveRequest=request;revisionTool=revision;
+    text(ui.heading,request?'Save Drawing Revision to SharePoint':revision?'Open Saved Drawing Revision':'Open a SharePoint Drawing');
+    text(ui.subtitle,request?'Choose a verified project folder for this new revision package.':revision?'Choose a project, then browse or search for saved '+revision+' revisions.':'Choose an assigned project, then browse its PDFs.');
     text(ui.footNote,request?'New revision folder • Existing files are never replaced':'Read-only original • Markups export from the editor');
     ui.searchLabel.hidden=ui.search.hidden=ui.actions.hidden=!!request;ui.saveControls.style.display=request?'flex':'none';ui.remember.checked=true;
     session.editor=win;
@@ -558,7 +559,7 @@
       option.value=clean(row.project.id);
       ui.project.append(option);
     });
-    ui.search.value='';
+    ui.search.value='';ui.search.placeholder=revision?'Revision name or part of filename':'Part of a PDF filename';text(ui.searchLabel,revision?'Find saved revisions within this project':'Find a PDF anywhere in this project');
     text(ui.context,'');
     renderCrumbs();
     messageRow(mapped.length ? (request?'Choose a project and destination folder.':'Choose a project to browse its PDF drawings.') : 'No configured office document library is available for your assigned projects.');
@@ -626,5 +627,39 @@
   function saveForEditor(win,request){
     return new Promise(async resolve=>{try{if(!request||!Array.isArray(request.files)||!request.files.length||request.files.length>4||!validName(request.stem)){resolve({ok:false,message:'Invalid revision package.'});return;}const opened=await openForEditor(win,{...request,resolve});if(!opened)resolve({ok:false,message:'SharePoint picker unavailable.'});}catch(e){resolve({ok:false,message:e.message});}});
   }
-  window.AHTProjectDocumentPicker=Object.freeze({openForEditor,saveForEditor});
+  async function restoreRevisionDestination(token){
+ try{const k='aht:revision-destination:v1:'+clean(currentUser.id||currentUser.email||currentUser.name)+':'+clean(session.project.id)+':'+revisionTool;const saved=JSON.parse(localStorage.getItem(k)||'null');if(!saved||saved.drive!==session.drive.id||saved.root!==session.root.id||!Array.isArray(saved.path))return;for(const id of saved.path.slice(0,LIMIT_DEPTH-1)){if(token!==session.generation)return;const rows=await children(session.crumbs.at(-1).id);const folder=rows.find(x=>x.folder&&x.id===id);if(!folder)break;session.crumbs.push({id:folder.id,name:folder.name});}}catch(e){console.warn('Remembered revision destination unavailable',e);}
+ }
+ async function fetchRevisionFile(item,limit=MAX_FILE_BYTES){
+ ensureCurrentAuthorization();if(!item?.id||!item.file||item.remoteItem||Number(item.size)>limit)throw Error('Invalid or oversized revision file.');
+ const token=await provider().getAccessToken();ensureCurrentAuthorization();
+ const response=await fetch(ROOT_SITE+'drives/'+encodeURIComponent(session.drive.id)+'/items/'+encodeURIComponent(item.id)+'/content',{headers:{Authorization:'Bearer '+token}});
+ if(!response.ok)throw Error('SharePoint download failed ('+response.status+').');const buffer=await response.arrayBuffer();if(buffer.byteLength>limit)throw Error('Revision file exceeds download limit.');return buffer;
+ }
+ async function searchRevisions(){
+ const token=++session.generation;
+ try{ensureCurrentAuthorization();if(!session.root)throw Error('Choose a project first.');busy(true);const q=clean(ui.search.value).toLowerCase(),queue=[{id:session.root.id,path:session.root.name,name:session.root.name,depth:0}],seen=new Set(),found=[];let count=0;
+ while(queue.length&&count<LIMIT_ITEMS&&found.length<LIMIT_RESULTS){if(token!==session.generation)return;const f=queue.shift();if(seen.has(f.id))continue;seen.add(f.id);showStatus('Finding saved revisions… '+seen.size+' folders inspected');const rows=await children(f.id);count+=rows.length;
+ for(const item of rows){if(item.folder&&f.depth<LIMIT_DEPTH)queue.push({id:item.id,name:item.name,path:f.path+' / '+item.name,depth:f.depth+1});else if(item.file&&item.name==='AHT_Revision.json'&&(!q||f.path.toLowerCase().includes(q))){try{const m=JSON.parse(new TextDecoder().decode(await fetchRevisionFile(item,1048576)));if(m.schema==='aht-drawing-revision-v1'&&m.tool===revisionTool&&clean(m.projectId)===clean(session.project.id))found.push({...item,revisionName:m.revision,displayPath:f.path,revisionPath:f.path});}catch(e){console.warn('Revision index skipped',e);}}}}
+ if(token!==session.generation)return;found.sort((a,b)=>String(b.lastModifiedDateTime||'').localeCompare(String(a.lastModifiedDateTime||'')));renderItems(found,true);if(!found.length)messageRow('No matching saved revisions found.');showStatus(found.length+' matching revisions'+(queue.length?' (search limit reached; narrow search)':'')+'.');
+ }catch(e){if(token===session.generation)showStatus(e.message,true);}finally{if(token===session.generation){busy(false);renderCrumbs();}}
+ }
+ async function openRevision(index){
+ if(session.busy||writing)return;const token=++session.generation;try{ensureCurrentAuthorization();busy(true);renderCrumbs();showStatus('Reading saved revision index…');
+ // Verify ancestry from the candidate folder to the authorized project root.
+ const folderId=index.parentReference?.id;let id=folderId,visited=new Set();while(id!==session.root.id){if(!id||visited.has(id)||visited.size>=LIMIT_DEPTH)throw Error('Revision is outside the authorized project folder.');visited.add(id);const folder=await graph('/drives/'+encodeURIComponent(session.drive.id)+'/items/'+encodeURIComponent(id)+'?$select=id,name,folder,parentReference,remoteItem');if(!folder.folder||folder.remoteItem||folder.parentReference?.driveId!==session.drive.id)throw Error('Revision folder could not be verified.');id=folder.parentReference?.id;}
+ const rows=await children(folderId);const exact=rows.find(x=>x.id===index.id&&x.name==='AHT_Revision.json');if(!exact)throw Error('Revision index has moved.');
+ const m=JSON.parse(new TextDecoder().decode(await fetchRevisionFile(exact,1048576)));
+ if(m.schema!=='aht-drawing-revision-v1'||m.tool!==revisionTool||clean(m.projectId)!==clean(session.project.id)||!Array.isArray(m.files))throw Error('This revision belongs to a different project or discipline.');
+ const pick=kind=>{const list=m.files.filter(x=>x.kind===kind);if(list.length!==1)throw Error('Revision lacks a unique '+kind+' file.');const ref=list[0],item=rows.find(x=>x.id===ref.id&&x.name===ref.name&&Number(x.size)===Number(ref.size)&&x.file);if(!item)throw Error('Revision file missing or changed: '+ref.name);return item;};
+ const source=pick('source'),work=pick('editable');if(!/\.pdf$/i.test(source.name)||!/\.json$/i.test(work.name))throw Error('Invalid revision file types.');
+ if(!window.confirm('Open saved revision '+m.revision+'?\n\nThis replaces the current drawing and unsaved work. Save current changes first if needed.'))return;
+ showStatus('Downloading matching clean PDF and editable work…');const [pdf,raw]=await Promise.all([fetchRevisionFile(source),fetchRevisionFile(work,MAX_FILE_BYTES)]);if(token!==session.generation)return;ensureCurrentAuthorization();
+ const o=JSON.parse(new TextDecoder().decode(raw));if(pdf.byteLength<5||new TextDecoder().decode(pdf.slice(0,5))!=='%PDF-')throw Error('Saved source is not a PDF.');
+ const editor=session.editor;if(typeof editor.AHTOpenSavedRevision!=='function')throw Error('Editor revision loader unavailable. Refresh dashboard.');
+ writing=true;busy(true);showStatus('Verifying PDF identity and restoring editable work…');
+ await editor.AHTOpenSavedRevision(new File([pdf],o.pdfName||m.sourceName||source.name,{type:'application/pdf'}),o);editor.AHTRememberOpenedRevision?.(m);writing=false;close();
+ }catch(e){if(token===session.generation)showStatus(e.message||String(e),true);}finally{writing=false;if(token===session.generation){busy(false);renderCrumbs();}}
+ }
+ window.AHTProjectDocumentPicker=Object.freeze({openForEditor,saveForEditor,openRevisionForEditor:(win,tool)=>openForEditor(win,null,tool)});
 })();

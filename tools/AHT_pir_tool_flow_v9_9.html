@@ -1753,22 +1753,29 @@ function download(name, blob) { if(window.AHTNamedExport?.capture(name,blob))ret
 const baseName = () => (pdfName || 'plan').replace(/\.pdf$/i, '');
 $('saveBtn').onclick = () => { download(baseName() + ' - ' + CFG.fileTag + ' work.json', new Blob([JSON.stringify({ tool: CFG.fileTag, version: 1, pdfName, ...drawingIdentity, page: pageNum, inchesPerFt, calPtsPerFt: calibratedPtsPerFt, pageRotations, ahtLayers: ahtLayerVisibility, pdfLegend: $('pdfLegendChk').checked, drawingKey:window.ahtDrawingKey?.serialize(), markers }, null, 1)], { type: 'application/json' })); status('Saved. Reload this file later with “Load work…”.'); };
 $('loadBtn').onclick = () => $('loadInput').click();
-$('loadInput').onchange = e => {
-  const f = e.target.files[0]; if (!f) return; const r = new FileReader();
-  r.onload = async () => { try {
-    const o = JSON.parse(r.result); if (!Array.isArray(o.markers)) throw new Error('not a work file');
-    if(pdfDoc&&!await AHTDrawingCompatibility.acceptOwner(o,{...drawingIdentity,pdfName},o.markers)){status('Work load cancelled.');return;}
+async function loadDrawingWork(o,revision=false){
+    if (!Array.isArray(o.markers)) throw new Error('not a work file');
+    if(!revision&&pdfDoc&&!await AHTDrawingCompatibility.acceptOwner(o,{...drawingIdentity,pdfName},o.markers)){status('Work load cancelled.');return;}
     ahtLayerVisibility={...(o.ahtLayers||{})};ahtRefreshLayerControls();
     $('pdfLegendChk').checked = o.pdfLegend === true;
     window.ahtDrawingKey?.restore(o.drawingKey,o.pdfLegend===true);
 
     if (o.tool && o.tool !== CFG.fileTag) { if (!confirm('This work file was saved from a different tool (' + o.tool + '). Load anyway?')) return; }
     const okM = m => DEV[m.type] || isAnnotation(m); const bad = o.markers.filter(m => !okM(m)).length; const ms = o.markers.filter(okM);
-    if (pdfDoc) { pushUndo(); markers = ms; nextId = Math.max(0, ...ms.map(m => m.id)) + 1; if (o.calPtsPerFt) calibratedPtsPerFt = o.calPtsPerFt; else { calibratedPtsPerFt = null; if (o.inchesPerFt) inchesPerFt = o.inchesPerFt; } buildScaleSel(null); sel.clear(); pageRotations={...(o.pageRotations || {})}; void openPage(false).then(()=>fit()).catch(console.error); status('Loaded ' + ms.length + ' devices' + (o.pdfName && o.pdfName !== pdfName ? ' (saved against “' + o.pdfName + '”; make sure the right plan is open).' : '.')); }
+    if (pdfDoc&&!revision) { pushUndo(); markers = ms; nextId = Math.max(0, ...ms.map(m => m.id)) + 1; if (o.calPtsPerFt) calibratedPtsPerFt = o.calPtsPerFt; else { calibratedPtsPerFt = null; if (o.inchesPerFt) inchesPerFt = o.inchesPerFt; } buildScaleSel(null); sel.clear(); pageRotations={...(o.pageRotations || {})}; void openPage(false).then(()=>fit()).catch(console.error); status('Loaded ' + ms.length + ' devices' + (o.pdfName && o.pdfName !== pdfName ? ' (saved against “' + o.pdfName + '”; make sure the right plan is open).' : '.')); }
     else { pendingLoad = {pdfName:o.pdfName,pdfHash:o.pdfHash,pageCount:o.pageCount,pageDimensions:o.pageDimensions,markers: ms, page: o.page, inchesPerFt: o.inchesPerFt, calPtsPerFt: o.calPtsPerFt, pageRotations: o.pageRotations || {} }; status('Work loaded (' + ms.length + ' devices). Now choose the plan PDF' + (o.pdfName ? ': ' + o.pdfName : '') + '.'); }
     if (bad) status($('status').textContent + ' ' + bad + ' unknown devices skipped.');
-  } catch (err) { status('Could not read that work file: ' + err.message); } };
-  r.readAsText(f); e.target.value = '';
+
+return true;
+}
+$('loadInput').onchange = async e => {const f=e.target.files[0];if(!f)return;try{await loadDrawingWork(JSON.parse(await f.text()));}catch(err){status('Could not read that work file: '+err.message);}finally{e.target.value='';}};
+window.AHTOpenSavedRevision=async(file,o)=>{
+ if(!o||!Array.isArray(o.markers)||o.tool!==CFG.fileTag)throw Error('Wrong discipline work file.');
+ const bytes=new Uint8Array(await file.arrayBuffer()),candidate=await pdfjsLib.getDocument({data:bytes.slice()}).promise;
+ try{const identity=await AHTDrawingCompatibility.describe(candidate,bytes);const check=AHTDrawingCompatibility.compare(o,{...identity,pdfName:file.name},o.markers);if(check.blocks.length||!o.pdfHash||o.pdfHash!==identity.pdfHash)throw Error('Saved source PDF does not match editable work. '+check.blocks.join(' '));}finally{await candidate.destroy();}
+ if(!await loadDrawingWork(o,true))throw Error('Saved work was not accepted.');
+ try{await $('fileInput').onchange({target:{files:[file],value:''}});if(pendingLoad||pdfName!==file.name||drawingIdentity.pdfHash!==o.pdfHash)throw Error('Drawing load did not complete.');
+ status('Saved revision opened: '+file.name);return true;}finally{pendingLoad=null;}
 };
 // AHT_BRANDED_EXPORT_V1: shared four-column rows; same data for plain CSV and formatted XLSX.
 function ahtChangeLogRows() {
@@ -2157,6 +2164,6 @@ window.ahtDrawingKey=AHTDrawingKey.create({toolName:CFG.fileTag,getMarkers:()=>m
 </script>
 <script src="aht-drawing-details-v1.js?v=20261123-box1"></script>
 <script src="aht-drawing-copy-paste-v1.js?v=20261106-2"></script>
-<script src="aht-drawing-export-ui-v1.js?v=20261129-revision1"></script>
+<script src="aht-drawing-export-ui-v1.js?v=20261129-reopen1"></script>
 </body>
 </html>
