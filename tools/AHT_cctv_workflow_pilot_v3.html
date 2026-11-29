@@ -3050,8 +3050,8 @@ async function exportMarkedPdf(layered=false) {
         ensurePole(m);inLayer('poles',()=>drawIconPdf(DEV.pole3,m.x,m.y,dm,polygon,text,hexRgb,PDFLib));
         m.heads.forEach(h=>{
           const a=poleHeadAngle(m,h)*Math.PI/180,pos=poleHeadPosition(m,h,dm),start=conv(m.x,m.y),end=conv(pos.x,pos.y),headDev=poleHeadDev(h),headSize=dm*.52;
-          page.drawLine({start:{x:start[0],y:start[1]},end:{x:end[0],y:end[1]},thickness:Math.max(1.5,dm*.085),color:rgb(.29,.33,.39),lineCap:1});
-          if(h.kind==='lidar'){
+          inLayer(h.kind==='lidar'?'lidar':'cameras',()=>page.drawLine({start:{x:start[0],y:start[1]},end:{x:end[0],y:end[1]},thickness:Math.max(1.5,dm*.085),color:rgb(.29,.33,.39),lineCap:1}));
+          if(h.kind==='lidar'){inLayer('lidar',()=>{
             const heading=poleHeadAimAngle(m,h),r=heading*Math.PI/180,
               p0=lidarArrowStart(pos.x,pos.y,heading,headSize),
               len=Math.max(4,Math.min(80,Number(h.length)||18))*iconBase()*.32,
@@ -3062,25 +3062,27 @@ async function exportMarkedPdf(layered=false) {
             drawIconPdf(DEV.lidar,pos.x,pos.y,headSize,polygon,text,hexRgb,PDFLib);
             text('L'+(m.heads.indexOf(h)+1),pos.x+headSize*.34,pos.y-headSize*.42,dm*.28,color,false);
             if(h.tier>1)text('A'+h.tier,pos.x+headSize*.35,pos.y+headSize*.66,dm*.26,rgb(.15,.2,.27),false);
-            return;
+            });return;
           }
-          if(showCameraCones() && $('pdfViewChk').checked&&h.showRange!==false){
+          if((layered||(showCameraCones()&&$('pdfViewChk').checked))&&h.showRange!==false){inLayer('coverage',()=>{
             const sp=headPreviewSpec(m,h,dm),st=headPreviewStyle(m,h);
             const styled=cameraAreaPaint(st);
             if(h.extraOn===true){const ex=cameraExtensionStyle(h,styled),origin={x:pos.x,y:pos.y,rot:poleHeadAimAngle(m,h)};polygon(previewPoly(origin,extraPreviewSpec(sp,h)),hexRgb(ex.color,PDFLib),ex.fillOpacity,cameraOutlinesOn()?hexRgb(ex.color,PDFLib):null,cameraOutlinesOn()?ex.strokeOpacity:0,1.5,ex.dash?[2,5]:undefined);}
-            polygon(previewPoly({x:pos.x,y:pos.y,rot:poleHeadAimAngle(m,h)},sp),hexRgb(styled.fill,PDFLib),styled.fillOpacity,cameraOutlinesOn()?hexRgb(styled.stroke,PDFLib):null,styled.strokeOpacity,1.3);
-          }
+            polygon(previewPoly({x:pos.x,y:pos.y,rot:poleHeadAimAngle(m,h)},sp),hexRgb(styled.fill,PDFLib),styled.fillOpacity,(layered||cameraOutlinesOn())?hexRgb(styled.stroke,PDFLib):null,styled.strokeOpacity,1.3);
+          });}
+          inLayer('cameras',()=>{
           polygon(previewPoly({x:pos.x,y:pos.y},{kind:'circle',angle:360,rpt:headSize*.52}),rgb(1,1,1),1,rgb(.2,.24,.28),1,Math.max(1,dm*.065));
           drawIconPdf(headDev,pos.x,pos.y,headSize,polygon,text,hexRgb,PDFLib);
           if(h.tier>1)text('A'+h.tier,pos.x+headSize*.35,pos.y+headSize*.66,dm*.27,rgb(.15,.2,.27),false);
+          });
         });
         const pl=poleLidar(m);
-        if(pl.enabled){
+        if(pl.enabled){inLayer('lidar',()=>{
           const a=poleLidarAnchor(m),start=lidarArrowStart(a.x,a.y,a.rot,dm*.48),p1=conv(start[0],start[1]),p2=conv(a.x2,a.y2),st=arrowStyle(pl,dm,DEV.lidar.color),color=hexRgb(st.color,PDFLib);
           page.drawLine({start:{x:p1[0],y:p1[1]},end:{x:p2[0],y:p2[1]},thickness:st.width,color,lineCap:1});
           polygon(lidarArrowPts(start[0],start[1],a.x2,a.y2,lidarArrowHeadSize(start[0],start[1],a.x2,a.y2,st.width)),color,1,null,0,0);
           drawIconPdf(DEV.lidar,m.x,m.y,dm*.48,polygon,text,hexRgb,PDFLib);
-        }
+        });}
       } else {
         drawIconPdf(actualDev(dev,m), m.x, m.y, dm, polygon, text, hexRgb, PDFLib);
         // The optional viewing area was already drawn behind this camera.
