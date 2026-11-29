@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>AHT CCTV Camera Markup Tool · Security V3.5.10</title>
+<title>AHT CCTV Camera Markup Tool · Security V3.5.11</title>
+<!-- AHT_CCTV_V3_5_11: optional-content layered PDF export beta; standard export preserved -->
 <!-- AHT_CCTV_V3_5_10: visible project-linked SharePoint button using authenticated dashboard picker API -->
 <!-- AHT_CCTV_V3_5_9: use the same authenticated project-PDF picker bridge as the other four markup editors -->
 <!-- AHT_CCTV_V3_5_8: AHT-standard jump navigation, one scrolling sidebar, preserved drawing engine -->
@@ -869,8 +870,8 @@ button, input, select, textarea { outline-offset:2px; }
       <!-- AHT_PDF_LEGEND_TOGGLE_V3: opt-in PDF title/device legend -->
       <div class="muted export-help" style="margin-bottom:9px">Off by default. Leave unchecked to keep the plan clear; your actual notes and markups still export.</div>
       <button id="pdfBtn" class="primary full export-main">Export Marked-Up PDF</button>
-       <button type="button" id="pdfLayerBtn" class="full" style="margin-top:8px;border:2px solid #3175a7;color:#174c76;font-weight:800">Export Layered PDF (Acrobat / Bluebeam)</button>
-       <div class="muted export-help">Layered PDF contains independent Camera, Camera Coverage, Camera Pole, LiDAR, OmniTrax, Notes and Drawing Key layers. Every saved device category is included regardless of editor visibility. The architectural drawing stays visible. Use Acrobat or Bluebeam to toggle layers; Mac Preview does not expose these controls.</div>
+       <button type="button" id="pdfLayerBtn" class="full" style="margin-top:8px;border:2px solid #3175a7;color:#174c76;font-weight:800">Export Layered PDF (Beta)</button>
+       <div class="muted export-help">Layered PDF contains independent Camera, Camera Coverage, Camera Pole, LiDAR, OmniTrax, Notes and Drawing Key layers. Every saved device category is included regardless of editor visibility. The architectural drawing stays visible. Use Acrobat or Bluebeam to toggle layers; Mac Preview does not expose these controls. The combined Drawing Key always lists all included device types and has its own switchable layer.</div>
       <div class="muted export-help">Teal = initial layout; orange = proposed changes. Viewing areas are illustrative only and not validated engineering coverage.</div>
 
       <div class="minor-label export-label">Save or Resume Editing</div>
