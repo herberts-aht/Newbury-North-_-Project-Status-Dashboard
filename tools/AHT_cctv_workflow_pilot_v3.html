@@ -2975,12 +2975,20 @@ async function refreshPrivateLayeredExport(){
 }
 void refreshPrivateLayeredExport();
 $('pdfBtn').onclick=()=>exportMarkedPdf(false);
-function openPrivateLayeredExportSetup(){
+async function openPrivateLayeredExportSetup(){
   if(!layeredPdfAuthorized){
     status('Layered PDF export is available only to the signed-in System Owner through the dashboard.');
     return;
   }
   if(!pdfBytes||!vp){status('Choose a plan PDF before configuring export layers.');return;}
+  // Recheck the signed-in dashboard identity at the moment the private
+  // setup is opened (it might have changed since the editor loaded).
+  const host=window.parent!==window?window.parent:null;
+  const access=host?.AHTLayeredPdfAccess;
+  if(!access?.eligible?.()||!await access.check({interactive:false})){
+    status('Unable to verify System Owner access. Reopen the tool from your signed-in dashboard.');
+    return;
+  }
   try{
     window.AHTLayerExportSetup.open({
       definitions:window.AHTPdfLayers.DEFAULT_LAYERS,
@@ -2995,6 +3003,15 @@ async function exportMarkedPdf(layered=false,layerSettings=null) {
   if(layered&&!layeredPdfAuthorized){
     status('Layered PDF export is a private System Owner pilot. Open this tool through the signed-in AHT Project Control dashboard.');
     return;
+  }
+  if(layered){
+    // Verify again at export time; never use a stale owner authorization.
+    const host=window.parent!==window?window.parent:null;
+    const access=host?.AHTLayeredPdfAccess;
+    if(!access?.eligible?.()||!await access.check({interactive:false})){
+      status('Layered PDF export requires a verified System Owner session.');
+      return false;
+    }
   }
   if(layered&&(!layerSettings||!Array.isArray(layerSettings.definitions)||
      !layerSettings.definitions.length||!layerSettings.visibility)){
