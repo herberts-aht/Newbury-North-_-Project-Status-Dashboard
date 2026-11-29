@@ -39,13 +39,13 @@ function fixture(existing=false){
  }));
  return {doc,PDFLib,pages};
 }
-test('seven optional content groups registered with human-readable names',()=>{
+test('nine optional content groups registered with human-readable names',()=>{
  const {doc,PDFLib,pages}=fixture();
  const layer=window.AHTPdfLayers.create(doc,PDFLib);
  const o=doc.catalog.get('OCProperties');
- assert.equal(o.get('OCGs').size(),7);
- assert.equal(o.get('D').get('Order').size(),7);
- assert.equal(o.get('D').get('ON').size(),7);
+ assert.equal(o.get('OCGs').size(),9);
+ assert.equal(o.get('D').get('Order').size(),9);
+ assert.equal(o.get('D').get('ON').size(),9);
  assert.equal(doc.catalog.get('PageMode'),'UseOC');
  assert.equal(layer.definitions.find(d=>d.id==='omni').name,'Senstar OmniTrax');
  assert.equal(layer.definitions.find(d=>d.id==='lidar').name,'LiDAR Detection');
@@ -75,8 +75,8 @@ test('layer names are isolated per page and a failed drawing still closes its la
 test('source PDF layer settings and groups are preserved on export',()=>{
  const {doc,PDFLib}=fixture(true);
  const layer=window.AHTPdfLayers.create(doc,PDFLib);
- assert.equal(doc.catalog.get('OCProperties').get('OCGs').size(),8);
- assert.equal(doc.catalog.get('OCProperties').get('D').get('Order').size(),8);
+ assert.equal(doc.catalog.get('OCProperties').get('OCGs').size(),10);
+ assert.equal(doc.catalog.get('OCProperties').get('D').get('Order').size(),10);
 });
 test('standard export stays available and layered PDF has explicit export control',()=>{
  assert.match(cctv,/id="pdfLayerBtn"/);
@@ -97,4 +97,24 @@ test('all existing tool inline scripts compile after layered integration',()=>{
  const scripts=[...cctv.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).filter(Boolean);
  assert.ok(scripts.length>0);
  scripts.forEach(s=>assert.doesNotThrow(()=>new Function(s)));
+});
+
+test('default optional-content list includes independent outlines and viewing borders',()=>{
+ const {doc,PDFLib}=fixture();
+ const layers=window.AHTPdfLayers.create(doc,PDFLib,{
+   visibility:{coverageBorders:false,lidarOutlines:false}
+ });
+ assert.equal(layers.definitions.length,9);
+ assert.equal(layers.definitions.find(d=>d.id==='coverageBorders').name,'Camera Viewing Angle Borders');
+ assert.equal(layers.definitions.find(d=>d.id==='lidarOutlines').name,'LiDAR 360 Dotted Outlines');
+ const config=doc.catalog.get('OCProperties').get('D');
+ assert.equal(config.get('OFF').size(),2);
+ assert.equal(config.get('ON').size(),7);
+ assert.equal(layers.refs.get('lidarOutlines'),config.get('OFF').v[1]);
+});
+test('camera and LiDAR drawing paths use independent PDF layer scopes',()=>{
+ assert.match(cctv,/inLayer\('coverageBorders'/);
+ assert.match(cctv,/inLayer\('lidarOutlines'/);
+ assert.match(cctv,/visibility:\{coverageBorders:cameraOutlinesOn\(\),lidarOutlines:showLidar360Outlines\(\)\}/);
+ assert.match(cctv,/function exportMarkedPdf\(layered=false\)/);
 });
