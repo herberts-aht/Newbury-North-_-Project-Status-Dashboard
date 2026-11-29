@@ -17,7 +17,7 @@
   if (!(menu && panel && frame && title && back && pageHeader && toolbar)) return;
 
   const tools = Object.freeze({
-    lighting: {name: 'Lighting / Keypads / PIR', path: 'tools/AHT_pir_tool_flow_v9_9.html?v=20261123-box1'},
+    lighting: {name: 'Lighting / Keypads / PIR', path: 'tools/AHT_pir_tool_flow_v9_9.html?v=20261129-parity1'},
     shades: {name: 'Shades & Drapery', path: 'tools/AHT_shades_tool_pilot_v3.html?v=20261129-alignfix1'},
     cctv: {name: 'CCTV Cameras', path: 'tools/AHT_cctv_workflow_pilot_v3.html?v=20261129-alignfix1'},
     devices: {name: 'Device Locations', path: 'tools/AHT_device_locations_pilot_v1.html?v=20261129-alignfix1'},
