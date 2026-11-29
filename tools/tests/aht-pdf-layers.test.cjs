@@ -81,7 +81,7 @@ test('source PDF layer settings and groups are preserved on export',()=>{
 test('standard export stays available and layered PDF has explicit export control',()=>{
  assert.match(cctv,/id="pdfLayerBtn"/);
  assert.match(cctv,/pdfBtn'\)\.onclick=\(\)=>exportMarkedPdf\(false\)/);
- assert.match(cctv,/pdfLayerBtn'\)\.onclick=\(\)=>exportMarkedPdf\(true\)/);
+ assert.match(cctv,/btn\.onclick=\(\)=>exportMarkedPdf\(true\)/);
  assert.match(cctv,/doc\.save\(\{ useObjectStreams: false \}\)/);
  assert.match(cctv,/layered\?' \(interactive layers\)'/);
 });
