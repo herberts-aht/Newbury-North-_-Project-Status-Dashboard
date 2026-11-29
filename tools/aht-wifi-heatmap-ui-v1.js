@@ -127,7 +127,38 @@ function setMode(mode){if(pendingWall)cancelWall(false);tool=mode;if(mode!=='sel
   status(mode==='ap'?'Click a location to place an access point.':mode==='wall'?(isFreeform(shape)?'Click the first point, then add bends. Press Enter to finish '+(shape==='polyline'?'the OPEN line.':'the CLOSED area.'):'Drag to draw a '+shapeName(shape)+', or click two opposite points.'):mode==='reshape'?'Select an AP, then drag a yellow boundary point to reshape it.':bulkMode?'Bulk Select: click to add items, drag a box to select a group, then drag any selected item to move all.':'Select APs, CCTV poles or obstructions; drag blank drawing space to pan.');}
 function toView(e){const r=$('viewport').getBoundingClientRect();return [(e.clientX-r.left-tx)/zoom,(e.clientY-r.top-ty)/zoom];}
 function inDrawing(p){return vp&&p[0]>=0&&p[1]>=0&&p[0]<=vp.width&&p[1]<=vp.height;}
-function applyTransform(){$('stage').style.transform=`translate(${tx}px,${ty}px) scale(${zoom})`;}
+// Repaint the visible PDF region at screen resolution after interaction.
+let sharpTimer=null,sharpGeneration=0,sharpTask=null;
+function resetSharp(){
+  clearTimeout(sharpTimer);++sharpGeneration;
+  if(sharpTask){try{sharpTask.cancel();}catch(_){}}
+  const crop=$('wifiSharpCrop');if(crop)crop.style.display='none';
+  $('planCanvas').style.visibility='visible';$('stage').style.background='#fff';
+}
+async function renderSharpRegion(){
+  if(!pdfDoc||!vp)return;
+  const gen=++sharpGeneration,doc=pdfDoc,target=pageNum;
+  const rect=$('viewport').getBoundingClientRect();
+  if(rect.width<10||rect.height<10)return;
+  const density=Math.min(2,Math.max(1.5,window.devicePixelRatio||1),8192/Math.max(rect.width,rect.height),Math.sqrt(28000000/(rect.width*rect.height)));
+  try{
+    const page=await doc.getPage(target);
+    if(gen!==sharpGeneration||doc!==pdfDoc||target!==pageNum)return;
+    const temp=document.createElement('canvas');temp.width=Math.max(1,Math.round(rect.width*density));temp.height=Math.max(1,Math.round(rect.height*density));
+    const view=page.getViewport({scale:zoom*density,offsetX:tx*density,offsetY:ty*density});
+    const task=page.render({canvasContext:temp.getContext('2d'),viewport:view,background:'rgba(0,0,0,0)'});
+    sharpTask=task;
+    try{await task.promise;}finally{if(sharpTask===task)sharpTask=null;}
+    if(gen!==sharpGeneration||doc!==pdfDoc||target!==pageNum)return;
+    let crop=$('wifiSharpCrop');
+    if(!crop){crop=document.createElement('canvas');crop.id='wifiSharpCrop';crop.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:0;';$('viewport').insertBefore(crop,$('stage'));$('stage').style.zIndex='1';}
+    crop.width=temp.width;crop.height=temp.height;crop.style.width=rect.width+'px';crop.style.height=rect.height+'px';
+    crop.getContext('2d').drawImage(temp,0,0);
+    $('stage').style.background='transparent';$('planCanvas').style.visibility='hidden';crop.style.display='block';
+  }catch(e){if(e?.name!=='RenderingCancelledException')console.warn('Wi-Fi sharp PDF render:',e);}
+}
+function scheduleSharp(){resetSharp();if(pdfDoc&&vp)sharpTimer=setTimeout(()=>void renderSharpRegion(),350);}
+function applyTransform(){$('stage').style.transform=`translate(${tx}px,${ty}px) scale(${zoom})`;scheduleSharp();}
 function fit(){if(!vp)return;const r=$('viewport').getBoundingClientRect();zoom=Math.min(r.width/vp.width,r.height/vp.height)*.96;tx=(r.width-vp.width*zoom)/2;ty=(r.height-vp.height*zoom)/2;applyTransform();drawOverlay();}
 function zoomAt(f,x,y){const nz=clamp(zoom*f,.05,10),ratio=nz/zoom;tx=x-(x-tx)*ratio;ty=y-(y-ty)*ratio;zoom=nz;applyTransform();drawOverlay();}
 function visibleHandle(ap,p){if(!vp)return p;const pad=Math.min(10/zoom,vp.width/10,vp.height/10);
@@ -273,7 +304,7 @@ function syncSelection(){const count=selectedItems().length,multiple=count>1,ap=
   updateUndo();
   updateBulkGuide();
 }
-async function renderPage(){if(!pdfDoc)return;const page=await pdfDoc.getPage(pageNum);vp=page.getViewport({scale:1});
+async function renderPage(){if(!pdfDoc)return;resetSharp();const page=await pdfDoc.getPage(pageNum);vp=page.getViewport({scale:1});
   for(const c of [$('planCanvas'),$('heatCanvas')]){c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);c.style.width=vp.width+'px';c.style.height=vp.height+'px';}
   $('stage').style.width=vp.width+'px';$('stage').style.height=vp.height+'px';
   $('overlay').setAttribute('viewBox',`0 0 ${vp.width} ${vp.height}`);$('overlay').setAttribute('width',vp.width);$('overlay').setAttribute('height',vp.height);
@@ -281,7 +312,7 @@ async function renderPage(){if(!pdfDoc)return;const page=await pdfDoc.getPage(pa
   await page.render({canvasContext:ctx,viewport:vp}).promise;
   $('empty').hidden=true;clearSelected();syncSelection();fit();draw();status('Page '+pageNum+' ready. Select/adjust or place access points.');
 }
-async function openPdf(file){try{status('Opening '+file.name+'…');const buffer=await file.arrayBuffer();pdfBytes=new Uint8Array(buffer);
+async function openPdf(file){try{resetSharp();status('Opening '+file.name+'…');const buffer=await file.arrayBuffer();pdfBytes=new Uint8Array(buffer);
     pdfDoc=await pdfjsLib.getDocument({data:pdfBytes.slice()}).promise;pdfName=file.name;pdfHash=await hashBytes(pdfBytes);pageNum=1;
     $('fileLabel').textContent=file.name+' · '+pdfDoc.numPages+' page(s)';$('pageSel').replaceChildren();
     for(let i=1;i<=pdfDoc.numPages;i++){const o=document.createElement('option');o.value=i;o.textContent='Page '+i;$('pageSel').append(o);} $('pageSel').disabled=false;
