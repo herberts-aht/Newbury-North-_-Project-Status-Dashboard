@@ -2997,13 +2997,15 @@ async function exportMarkedPdf(layered=false) {
       if(!m.showRange||!dev?.preview)return;
       const spec=previewSpec(dev,m), paint=pStyle(dev,m);
       const styled=cameraAreaPaint(paint);
+      inLayer('coverage',()=>{
       if(m.extraOn===true){const ex=cameraExtensionStyle(m,styled);polygon(previewPoly(m,extraPreviewSpec(spec,m)),hexRgb(ex.color,PDFLib),ex.fillOpacity,cameraOutlinesOn()?hexRgb(ex.color,PDFLib):null,cameraOutlinesOn()?ex.strokeOpacity:0,1.5,ex.dash?[2,5]:undefined);}
       polygon(previewPoly(m,spec),hexRgb(styled.fill,PDFLib),styled.fillOpacity,cameraOutlinesOn()?hexRgb(styled.stroke,PDFLib):null,styled.strokeOpacity,Math.max(1.2,iconBase()*0.08));
+      });
     });
     const white = rgb(1, 1, 1), black = rgb(0.1, 0.1, 0.1);
     const wPdf = (t, f) => font.widthOfTextAtSize(t, f);
-    areas.forEach(m => { const r = areaRect(m), col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(); const rp = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
-      polygon(rp, col, m.shade == null ? 0.12 : m.shade, null, 0, 0); polygon(rp, null, 0, col, 1, sw, [sw * 4, sw * 3]); });
+    areas.forEach(m => inLayer('notes',()=>{ const r = areaRect(m), col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(); const rp = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
+      polygon(rp, col, m.shade == null ? 0.12 : m.shade, null, 0, 0); polygon(rp, null, 0, col, 1, sw, [sw * 4, sw * 3]); }));
     PM.forEach(m => {
       const dev = DEV[m.type]; if (!dev) return; const c = hexRgb(dev.color, PDFLib);
       const dm = d0 * (m.size || 1);
@@ -3080,13 +3082,13 @@ async function exportMarkedPdf(layered=false) {
       }
       if ($('notesChk').checked && m.note) text(m.note, m.x + dm * 0.7, m.y - dm * 0.7, d0 * 0.55, black, false);
     });
-    areas.forEach(m => { const col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(), G = callGeom(m, wPdf, vp);
+    areas.forEach(m => inLayer('notes',()=>{ const col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(), G = callGeom(m, wPdf, vp);
       if (G.leader) { const a = conv(G.lx, G.ly), b = conv(G.leader[0], G.leader[1]); page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: Math.max(1, sw * 0.7), color: col }); }
       polygon([[G.bx, G.by], [G.bx + G.w, G.by], [G.bx + G.w, G.by + G.h], [G.bx, G.by + G.h]], rgb(1, 1, 1), 0.95, col, 1, sw * 0.8);
-      G.lines.forEach((t, i) => text(t, G.lx, G.base(i), G.fs, col, true)); });
+      G.lines.forEach((t, i) => text(t, G.lx, G.base(i), G.fs, col, true)); }));
 
     // AHT_ARROW_NOTE_V1: export notes per sheet in the same coordinate space as the source PDF.
-    notes.forEach(m=>{
+    notes.forEach(m=>inLayer('notes',()=>{
       const G=arrowNoteGeom(m,wPdf,vp),col=hexRgb(m.color||ARROW_NOTE_COLOR,PDFLib),txt=hexRgb(m.textColor||m.color||ARROW_NOTE_COLOR,PDFLib),fill=hexRgb(m.fillColor||'#ffffff',PDFLib);
       noteTargets(m).forEach(tip=>{
         const a=arrowNoteGeom(m,wPdf,vp,tip),start=conv(...a.start),end=conv(...a.end);
@@ -3095,9 +3097,9 @@ async function exportMarkedPdf(layered=false) {
       });
       polygon([[G.bx,G.by],[G.bx+G.w,G.by],[G.bx+G.w,G.by+G.h],[G.bx,G.by+G.h]],fill,m.fillOpacity==null?.95:Number(m.fillOpacity),col,1,G.stroke*.75);
       G.lines.forEach((line,i)=>{const clean=String(line).replace(/[^\x20-\x7e]/g,'?');text(clean,G.lx,G.base(i),G.fs,txt,true);});
-    });
+    }));
 
-    window.ahtDrawingKey?.drawPdf({pageNumber:exportPageNum,viewport:vp,page,conv,polygon,text,rgb,drawIconPdf,hexRgb,PDFLib});
+    inLayer('key',()=>window.ahtDrawingKey?.drawPdf({pageNumber:exportPageNum,viewport:vp,page,conv,polygon,text,rgb,drawIconPdf,hexRgb,PDFLib}));
     } // end of annotations on each original PDF page
     const out = await doc.save({ useObjectStreams: false });
     download(baseName()+' - '+CFG.fileTag+(layered?' (interactive layers)':' (marked up)')+'.pdf',new Blob([out],{type:'application/pdf'}));
