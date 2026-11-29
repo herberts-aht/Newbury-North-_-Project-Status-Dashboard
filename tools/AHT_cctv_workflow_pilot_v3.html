@@ -3088,9 +3088,10 @@ async function exportMarkedPdf(layered=false,layerSettings=null) {
       const dev=DEV[m.type];
       if(!m.showRange||!dev?.preview)return;
       const spec=previewSpec(dev,m), paint=pStyle(dev,m);
-      const styled=cameraAreaPaint(paint);
+      const styled=layered?paint:cameraAreaPaint(paint);
       if(m.extraOn===true){
         const ex=cameraExtensionStyle(m,styled);
+        if(layered&&m.extraOpacity!=null)ex.fillOpacity=pctClamp(m.extraOpacity)/100;
         drawCameraCoverage(previewPoly(m,extraPreviewSpec(spec,m)),hexRgb(ex.color,PDFLib),
           ex.fillOpacity,hexRgb(ex.color,PDFLib),ex.strokeOpacity,1.5,ex.dash?[2,5]:undefined);
       }
@@ -3163,10 +3164,11 @@ async function exportMarkedPdf(layered=false,layerSettings=null) {
           }
           if((layered||(showCameraCones()&&$('pdfViewChk').checked))&&h.showRange!==false){
             const sp=headPreviewSpec(m,h,dm),st=headPreviewStyle(m,h);
-            const styled=cameraAreaPaint(st);
+            const styled=layered?st:cameraAreaPaint(st);
             const origin={x:pos.x,y:pos.y,rot:poleHeadAimAngle(m,h)};
             if(h.extraOn===true){
               const ex=cameraExtensionStyle(h,styled);
+              if(layered&&h.extraOpacity!=null)ex.fillOpacity=pctClamp(h.extraOpacity)/100;
               drawCameraCoverage(previewPoly(origin,extraPreviewSpec(sp,h)),hexRgb(ex.color,PDFLib),
                 ex.fillOpacity,hexRgb(ex.color,PDFLib),ex.strokeOpacity,1.5,ex.dash?[2,5]:undefined);
             }
