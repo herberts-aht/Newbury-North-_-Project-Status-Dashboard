@@ -71,6 +71,7 @@ section{border-top:1px solid #d9e4ec;margin-top:14px;padding-top:9px;scroll-marg
 .wifi-ap-tile svg{flex:0 0 28px}.wifi-ap-tile span{min-width:0}.wifi-ap-tile strong,.wifi-ap-tile small{display:block;overflow-wrap:anywhere}.wifi-ap-tile strong{font-size:11px}.wifi-ap-tile small{font-size:9px;color:#526b80;margin-top:2px}
 .wifi-ap-palette .wifi-ap-tile.active{background:#dceefb;border-color:#2c78b0;box-shadow:inset 0 0 0 1px #2c78b0}
 </style>
+<style>#viewport > #overlay{position:absolute;inset:0;width:100%;height:100%;z-index:3;overflow:hidden;touch-action:none}</style>
 </head>
 <body>
 <div id="app" class="aht-wifi-shell">
@@ -106,7 +107,7 @@ section{border-top:1px solid #d9e4ec;margin-top:14px;padding-top:9px;scroll-marg
 <section id="exportSection"><h2>7 · Save &amp; Export</h2><button id="saveBtn" style="width:100%">Save Editable Work (JSON)</button><button id="loadBtn" style="width:100%;margin-top:6px">Load Work (JSON)…</button><input id="workFile" type="file" accept=".json,application/json" hidden><button id="pdfBtn" class="primary" style="width:100%;margin-top:8px">Export Marked-up PDF</button><button id="wifiLayerBtn" type="button" hidden style="display:none;width:100%;margin-top:6px">Layered PDF</button><p id="warning">Illustrative planning coverage only. This is not a measured RF survey or validated antenna propagation study.</p></section>
 </aside>
 <main id="canvasArea">
-  <div id="viewport"><div id="stage"><canvas id="planCanvas"></canvas><canvas id="heatCanvas"></canvas><svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg></div></div>
+  <div id="viewport"><div id="stage"><canvas id="planCanvas"></canvas><canvas id="heatCanvas"></canvas></div><svg id="overlay" xmlns="http://www.w3.org/2000/svg"><g id="wifiAnnotationScene"></g></svg></div>
   <div id="empty">Open a PDF drawing to begin the Wi-Fi coverage layout.</div>
   <div id="obstructionFinishDock" role="status" aria-live="polite" hidden>
     <div id="obstructionFinishTitle" style="font-size:13px;letter-spacing:.4px">FREEFORM LINE ACTIVE</div>
@@ -128,7 +129,7 @@ section{border-top:1px solid #d9e4ec;margin-top:14px;padding-top:9px;scroll-marg
 <script src="aht-drawing-compatibility-v1.js?v=20261129-2"></script>
 <script src="aht-drawing-alignment-v1.js?v=20261129-4"></script>
 <script src="aht-design-comparison-v1.js?v=20261129-1"></script>
-<script src="aht-wifi-heatmap-ui-v1.js?v=20261129-apsize1"></script>
+<script src="aht-wifi-heatmap-ui-v1.js?v=20261129-sharpoverlay1"></script>
 <script src="aht-tool-project-picker-button.js?v=20261129-sp1"></script>
 <script src="aht-drawing-export-ui-v1.js?v=20261129-ui1"></script>
 </body>

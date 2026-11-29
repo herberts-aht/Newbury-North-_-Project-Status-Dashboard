@@ -88,7 +88,7 @@ function wifiKeySvgIcon(dev,x,y,size,group){const s=size*.5,color=dev.color||'#1
 }
 function setupWifiDrawingKey(){if(!window.AHTDrawingKey)return;
   window.ahtDrawingKey=window.AHTDrawingKey.create({
-    toolName:'Wi-Fi Heat Map',rootSvgId:'overlay',sceneId:'overlay',getPage:()=>pageNum,getViewport:()=>vp,
+    toolName:'Wi-Fi Heat Map',rootSvgId:'overlay',sceneId:'wifiAnnotationScene',getPage:()=>pageNum,getViewport:()=>vp,
     getMarkers:()=>[...state.devices,...state.poles,...state.walls],
     isDevice:m=>['ap','pole3','wall'].includes(m.type),
     isVisible:m=>m.type==='ap'||m.type==='pole3'?m.type==='ap'||state.showPoles:state.showWalls&&m.show!==false,
@@ -160,7 +160,7 @@ async function renderSharpRegion(){
   }catch(e){if(e?.name!=='RenderingCancelledException')console.warn('Wi-Fi sharp PDF render:',e);}
 }
 function scheduleSharp(){resetSharp();if(pdfDoc&&vp)sharpTimer=setTimeout(()=>void renderSharpRegion(),350);}
-function applyTransform(){$('stage').style.transform=`translate(${tx}px,${ty}px) scale(${zoom})`;scheduleSharp();}
+function applyTransform(){$('stage').style.transform=`translate(${tx}px,${ty}px) scale(${zoom})`;const scene=$('wifiAnnotationScene');if(scene)scene.setAttribute('transform',`translate(${tx} ${ty}) scale(${zoom})`);scheduleSharp();}
 function fit(){if(!vp)return;const r=$('viewport').getBoundingClientRect();zoom=Math.min(r.width/vp.width,r.height/vp.height)*.96;tx=(r.width-vp.width*zoom)/2;ty=(r.height-vp.height*zoom)/2;applyTransform();drawOverlay();}
 function zoomAt(f,x,y){const nz=clamp(zoom*f,.05,10),ratio=nz/zoom;tx=x-(x-tx)*ratio;ty=y-(y-ty)*ratio;zoom=nz;applyTransform();drawOverlay();}
 function visibleHandle(ap,p){if(!vp)return p;const pad=Math.min(10/zoom,vp.width/10,vp.height/10);
@@ -198,7 +198,7 @@ function heatCanvasDraw(ctx,p,pageView,force=false){const w=pageView.width,h=pag
   });
 }
 function drawHeat(){if(!vp)return;const canvas=$('heatCanvas');heatCanvasDraw(canvas.getContext('2d'),pageNum,vp);}
-function drawOverlay(){if(!vp)return;const root=$('overlay');root.replaceChildren();
+function drawOverlay(){if(!vp)return;const root=$('wifiAnnotationScene');root.replaceChildren();root.setAttribute('transform',`translate(${tx} ${ty}) scale(${zoom})`);
   if(state.showWalls)pageWalls().forEach(w=>{
     const active=isSelected('wall',w.id),single=selectedKeys.size===1,shape=w.shape||'line';
     const color=obstructionColor(w),opacity=obstructionOpacity(w),points=C.obstructionOutline(w);
@@ -309,7 +309,7 @@ function syncSelection(){const count=selectedItems().length,multiple=count>1,ap=
 async function renderPage(){if(!pdfDoc)return;resetSharp();const page=await pdfDoc.getPage(pageNum);vp=page.getViewport({scale:1});
   for(const c of [$('planCanvas'),$('heatCanvas')]){c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);c.style.width=vp.width+'px';c.style.height=vp.height+'px';}
   $('stage').style.width=vp.width+'px';$('stage').style.height=vp.height+'px';
-  $('overlay').setAttribute('viewBox',`0 0 ${vp.width} ${vp.height}`);$('overlay').setAttribute('width',vp.width);$('overlay').setAttribute('height',vp.height);
+  $('overlay').removeAttribute('viewBox');$('overlay').removeAttribute('width');$('overlay').removeAttribute('height');
   const canvas=$('planCanvas'),ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
   await page.render({canvasContext:ctx,viewport:vp}).promise;
   $('empty').hidden=true;clearSelected();syncSelection();fit();draw();status('Page '+pageNum+' ready. Select/adjust or place access points.');
