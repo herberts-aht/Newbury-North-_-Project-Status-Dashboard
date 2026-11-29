@@ -90,7 +90,7 @@ test('shared poles and attached LiDAR are assigned independent groups',()=>{
  assert.match(cctv,/inLayer\('poles',\(\)=>drawIconPdf\(DEV\.pole3/);
  assert.match(cctv,/inLayer\('lidar',\(\)=>\{/);
  assert.match(cctv,/inLayer\('cameras',\(\)=>\{/);
- assert.match(cctv,/inLayer\('coverage',\(\)=>\{/);
+ assert.match(cctv,/drawCameraCoverage\(previewPoly/);
  assert.match(cctv,/dev\.kind==='route'\?'omni'/);
 });
 test('all existing tool inline scripts compile after layered integration',()=>{
@@ -102,19 +102,19 @@ test('all existing tool inline scripts compile after layered integration',()=>{
 test('default optional-content list includes independent outlines and viewing borders',()=>{
  const {doc,PDFLib}=fixture();
  const layers=window.AHTPdfLayers.create(doc,PDFLib,{
-   visibility:{coverageBorders:false,lidarOutlines:false}
+   visibility:{coverage_borders:false,lidar_outlines:false}
  });
  assert.equal(layers.definitions.length,9);
- assert.equal(layers.definitions.find(d=>d.id==='coverageBorders').name,'Camera Viewing Angle Borders');
- assert.equal(layers.definitions.find(d=>d.id==='lidarOutlines').name,'LiDAR 360 Dotted Outlines');
+ assert.equal(layers.definitions.find(d=>d.id==='coverage_borders').name,'Camera Viewing Angle Borders');
+ assert.equal(layers.definitions.find(d=>d.id==='lidar_outlines').name,'LiDAR 360 Dotted Outlines');
  const config=doc.catalog.get('OCProperties').get('D');
  assert.equal(config.get('OFF').size(),2);
  assert.equal(config.get('ON').size(),7);
- assert.equal(layers.refs.get('lidarOutlines'),config.get('OFF').v[1]);
+ assert.equal(layers.refs.get('lidar_outlines'),config.get('OFF').v[1]);
 });
 test('camera and LiDAR drawing paths use independent PDF layer scopes',()=>{
- assert.match(cctv,/inLayer\('coverageBorders'/);
- assert.match(cctv,/inLayer\('lidarOutlines'/);
- assert.match(cctv,/visibility:\{coverageBorders:cameraOutlinesOn\(\),lidarOutlines:showLidar360Outlines\(\)\}/);
+ assert.match(cctv,/inLayer\('coverage_borders'/);
+ assert.match(cctv,/inLayer\('lidar_outlines'/);
+ assert.match(cctv,/visibility:\{coverage_borders:cameraOutlinesOn\(\),lidar_outlines:showLidar360Outlines\(\)\}/);
  assert.match(cctv,/function exportMarkedPdf\(layered=false\)/);
 });
