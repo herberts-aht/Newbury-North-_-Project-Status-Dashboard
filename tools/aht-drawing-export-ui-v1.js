@@ -59,7 +59,7 @@ const h=new Uint8Array(30+n.length),v=new DataView(h.buffer);v.setUint32(0,0x040
 const c=new Uint8Array(46+n.length),w=new DataView(c.buffer);w.setUint32(0,0x02014b50,true);w.setUint16(4,20,true);w.setUint16(6,20,true);w.setUint16(8,0x800,true);w.setUint16(14,0x21,true);w.setUint32(16,crc,true);w.setUint32(20,a.length,true);w.setUint32(24,a.length,true);w.setUint16(28,n.length,true);w.setUint32(42,offset,true);c.set(n,46);
 parts.push(h,a);central.push(c);offset+=h.length+a.length;cs+=c.length;}
 const end=new Uint8Array(22),v=new DataView(end.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,cs,true);v.setUint32(16,offset,true);return new Blob([...parts,...central,end],{type:'application/zip'});}
-const btn=document.createElement('button');btn.type='button';btn.className='primary full';btn.textContent='Save & Export…';section.querySelector('.aht-shared-export')?.before(btn);if(!btn.isConnected)section.prepend(btn);
+const btn=document.createElement('button');btn.type='button';btn.className='primary full';btn.textContent='Save Drawing Revision…';btn.id='ahtSaveDrawingRevision';section.querySelector('.aht-shared-export')?.before(btn);if(!btn.isConnected)section.prepend(btn);
 const d=document.createElement('dialog');d.className='aht-named-export-dialog';
 d.setAttribute('aria-labelledby','aneTitle');
 const style=document.createElement('style');
@@ -126,4 +126,46 @@ if(format==='zip')files=[{name:n+'.zip',blob:await zip(files)}];
 for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f.blob);urls.push(a.href);a.download=f.name;a.textContent='Save '+f.name;a.style.cssText='display:block;color:#155b95;overflow-wrap:anywhere;padding:8px;border:1px solid #a5bad0;border-radius:6px';$('Links').append(a);}
 if(dest==='local')$('Status').textContent='Files ready. Click each Save link to download. Confirm the files before closing.';else if(result?.ok)$('Status').textContent+=' — local copies ready.';
 }catch(e){$('Status').textContent=e.message||String(e);}finally{captured=null;busy=false;fields.forEach(id=>$(id).disabled=false);$('Next').disabled=false;$('Cancel').disabled=false;$('X').disabled=false;preview();}};
+})();
+
+/* Shared file workflow organization. Move live elements, never clone handlers. */
+(function(){
+'use strict';
+function run(){
+const $=id=>document.getElementById(id),plan=$('planSection')||$('openSection'),exp=$('exportSection'),local=$('chooseBtn')||$('openBtn'),load=$('loadBtn'),save=$('ahtSaveDrawingRevision');
+if(!plan||!exp||!local||!load||!save||$('ahtFileOpenGroups'))return;
+const head=plan.querySelector('.step-heading h2')||plan.querySelector('h2');if(head)head.textContent=plan.id==='openSection'?'1 · New / Open':'New / Open';
+const share=$('ahtOpenProjectPdf'),revision=[...plan.querySelectorAll('button')].find(b=>b.textContent.trim()==='Open Saved Drawing Revision…');
+const advanced=[...plan.querySelectorAll('button')].filter(b=>['Align Markups to Drawing','Design Comparison'].includes(b.textContent.trim()));
+const groups=document.createElement('div');groups.id='ahtFileOpenGroups';const group=(title)=>{const div=document.createElement('div');div.className='aht-file-group';const label=document.createElement('div');label.className='aht-file-label';label.textContent=title;div.append(label);groups.append(div);return div;};
+local.before(groups);
+const fresh=group('Start a new drawing');local.textContent='Choose Local PDF…';fresh.append(local);if(share){share.textContent='Choose SharePoint PDF…';fresh.append(share);}
+const resume=group('Continue existing work');if(revision)resume.append(revision);load.textContent='Load Editable Work (JSON)…';resume.append(load);
+const current=group('Current drawing');const file=$('fileName')||$('fileLabel');if(file)current.append(file);const page=$('pageRow');if(page)current.append(page);
+if(advanced.length){const fold=document.createElement('details');fold.className='aht-file-advanced';const summary=document.createElement('summary');summary.textContent='Advanced drawing tools';fold.append(summary);for(const b of advanced)fold.append(b);plan.append(fold);}
+const oldSource=plan.querySelector('.aht-source-switch');if(oldSource&&!oldSource.children.length)oldSource.remove();
+const exportHead=exp.querySelector('.step-heading h2')||exp.querySelector('h2');if(exportHead){exportHead.textContent=exportHead.textContent.replace(/Save\s*[&/]\s*Export|^Export$/i,'Save / Export');exportHead.classList.add('aht-save-heading');}
+save.classList.add('aht-save-revision');const quick=exp.querySelector('.aht-shared-export');if(quick){const label=document.createElement('div');label.className='aht-file-label';label.textContent='Quick exports';quick.before(label);}
+function labelButton(b,label){const n=b.querySelector('b,strong');if(!n)return;const span=b.querySelector('span');if(span)span.textContent=label;else{for(const node of [...b.childNodes])if(node.nodeType===3)node.remove();b.append(document.createTextNode(label));}}
+function navs(){const nav=$('ahtWorkflowNav')||$('ahtGuidedSteps')||$('ahtGuided')||$('workflow');if(!nav)return;const buttons=[...nav.querySelectorAll('button[data-aht-jump],button[data-target],button[data-to],button[data-step],.aht-guided-link')];const first=buttons[0],last=buttons.at(-1);if(first)labelButton(first,'New / Open');if(last){labelButton(last,'Save / Export');last.classList.add('aht-save-jump');}
+const sticky=$('ahtStickyControls')||$('ahtStickyWorkflowStack')||$('ahtGuided')||$('workflow');const sidebar=$('sidebar');if(!sticky||!sidebar)return;const sync=()=>{const h=Math.ceil(sticky.getBoundingClientRect().height);sidebar.style.setProperty('--aht-file-sticky-height',h+8+'px');};sync();if(typeof ResizeObserver==='function')new ResizeObserver(sync).observe(sticky);}
+navs();requestAnimationFrame(navs);
+const style=document.createElement('style');style.textContent=
+'#ahtFileOpenGroups{display:grid;gap:10px;margin:8px 0;min-width:0}'+
+'#ahtFileOpenGroups .aht-file-group{display:grid;gap:6px;padding:9px;border:1px solid #cbdde8;border-radius:7px;background:#f7fafc;min-width:0}'+
+'.aht-file-label{font:700 10px/1.4 Arial,sans-serif;letter-spacing:.035em;text-transform:uppercase;color:#315b78;margin:2px 0 4px}'+
+'#ahtFileOpenGroups button,.aht-file-advanced button{width:100%!important;min-height:34px!important;height:auto!important;white-space:normal!important;line-height:1.25!important;padding:7px 8px!important;margin:0!important;border:1px solid #abc5d9!important;background:#fff!important;color:#205c82!important;border-radius:6px!important;font-size:11px!important;font-weight:650!important}'+
+'#ahtFileOpenGroups #fileName,#ahtFileOpenGroups #fileLabel{overflow-wrap:anywhere;margin:0!important}'+
+'.aht-file-advanced{border:1px solid #cbdde8;border-radius:7px;padding:8px;margin-top:8px;background:#f7fafc}.aht-file-advanced summary{cursor:pointer;color:#315b78;font-weight:650;font-size:11px}.aht-file-advanced button{margin-top:6px!important}'+
+'#sidebar .aht-save-jump,#sidebar #ahtSaveDrawingRevision{border:1px solid #28865b!important;color:#23764e!important;background:#fff!important;box-shadow:none!important;outline-color:#28865b!important}'+
+'#sidebar .aht-save-jump[aria-current=step],#sidebar .aht-save-jump.active,#sidebar .aht-save-jump:hover,#sidebar #ahtSaveDrawingRevision:hover{background:#eaf6ef!important;border-color:#28865b!important}'+
+'#sidebar #ahtSaveDrawingRevision{min-height:38px;white-space:normal;font-weight:700}.aht-save-heading{color:#23764e!important}'+
+'#sidebar #selectBtn{min-width:0!important;width:100%!important;min-height:32px!important;height:auto!important;white-space:normal!important;line-height:1.25!important;padding:6px 4px!important;overflow:visible!important}'+
+'#sidebar #ahtStickyControls,#sidebar #ahtStickyWorkflowStack,#sidebar #ahtGuided,#sidebar #workflow{overflow:visible!important;max-height:none!important;flex-shrink:0}'+
+'#sidebar .workflow-step,#sidebar .aht-step-block,#sidebar #openSection,#sidebar #placeSection,#sidebar #adjustSection,#sidebar #wallsSection,#sidebar #reviewSection,#sidebar #drawingKeySection,#sidebar #exportSection{scroll-margin-top:var(--aht-file-sticky-height,260px)!important}'+
+'#sidebar #ahtStickyControls .aht-workflow-grid,#sidebar #ahtGuidedSteps .aht-guided-grid,#sidebar #ahtGuided .grid,#sidebar #workflow .steps{grid-template-columns:repeat(3,minmax(0,1fr))!important}'+
+'#sidebar .aht-save-jump{grid-column:1/-1;min-height:30px!important;display:flex!important;flex-direction:row!important;align-items:center;justify-content:center;gap:6px}';
+document.head.append(style);
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run,{once:true});else run();
 })();
