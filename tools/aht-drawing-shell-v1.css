@@ -1,0 +1,15 @@
+/* Shared AHT drawing editor shell; discipline controls remain local. */
+#sidebar{width:344px;min-width:0;padding:0 12px 18px;border-left:1px solid #c3d4e1;background:#fff;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#91a9bb #eef3f7}
+#app.aht-wifi-shell{grid-template-columns:minmax(0,1fr) 344px}
+#sidebar h1{font-size:18px;color:#163f61;line-height:1.15}
+#sidebar #workflow,#sidebar #ahtWorkflowNav{background:#f7fbfe;border:1px solid #b8d2e6;border-radius:7px}
+#sidebar #workflow .steps,#sidebar .aht-workflow-grid{gap:5px}
+#sidebar #workflow .steps button,#sidebar .aht-workflow-grid button{min-height:37px;font-size:11px}
+#exportSection .aht-shared-export{display:grid;gap:7px;margin:8px 0;min-width:0}
+#exportSection .aht-shared-export button{width:100%;min-height:36px;margin:0!important;border:1px solid #abc5d9;border-radius:6px;background:white;color:#205c82;font-size:12px;font-weight:650;padding:7px 8px}
+#exportSection .aht-shared-export button:hover{background:#eff6fa}
+#exportSection .aht-shared-export #pdfBtn,#exportSection .aht-shared-export .aht-export-toggle{background:#235e85;color:white;border-color:#235e85}
+#exportSection .aht-shared-export [hidden]{display:none!important}
+#exportSection .aht-export-menu{display:grid;gap:5px;padding:5px;border:1px solid #c3d4e1;border-radius:6px;background:#f7fbfe}
+@media(max-width:760px){#sidebar{width:306px;padding:0 10px 15px}#app.aht-wifi-shell{grid-template-columns:minmax(0,1fr) 306px}}
+@media(max-width:600px){#app.aht-wifi-shell{grid-template-columns:1fr;grid-template-rows:45% 55%}#app.aht-wifi-shell #sidebar{width:auto}}
