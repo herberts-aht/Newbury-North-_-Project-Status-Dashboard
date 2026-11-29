@@ -455,6 +455,7 @@ button, input, select, textarea { outline-offset:2px; }
 @media(max-width:290px){.cctv-bulk-compact{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="aht-layered-pdf-setup-v1.css?v=20261129-1">
+<link rel="stylesheet" href="aht-drawing-shell-v1.css?v=20261129-ui1">
 </head>
 <body>
 <div id="app">
@@ -873,8 +874,8 @@ button, input, select, textarea { outline-offset:2px; }
       <!-- AHT_PDF_LEGEND_TOGGLE_V3: opt-in PDF title/device legend -->
       <div class="muted export-help" style="margin-bottom:9px">Off by default. Leave unchecked to keep the plan clear; your actual notes and markups still export.</div>
       <button id="pdfBtn" class="primary full export-main">Export Marked-Up PDF</button>
-       <button type="button" id="pdfLayerBtn" class="full" hidden disabled style="display:none;margin-top:8px;border:2px solid #3175a7;color:#174c76;font-weight:800">Export Layered PDF (Private Beta)</button>
-       <div id="pdfLayerPrivateHelp" class="muted export-help" hidden style="display:none">Layered PDF separates Cameras, Poles, Viewing-Area Fills, Viewing-Angle Borders, LiDAR Devices, LiDAR 360 Dotted Outlines, OmniTrax, Notes and the Drawing Key. Every saved device category is included regardless of editor visibility. The architectural drawing stays visible. Use Acrobat or Bluebeam to toggle layers; Mac Preview does not expose these controls. The combined Drawing Key always lists all included device types and has its own switchable layer. Layered export is currently available only to the signed-in System Owner through the dashboard. The Export Layer Setup popup controls what is included and initially visible, independently of global drawing-layer switches.</div>
+       <button type="button" id="pdfLayerBtn" class="full" hidden disabled style="display:none;margin-top:8px;border:2px solid #3175a7;color:#174c76;font-weight:800">Layered PDF</button>
+       
       <div class="muted export-help">Teal = initial layout; orange = proposed changes. Viewing areas are illustrative only and not validated engineering coverage.</div>
 
       <div class="minor-label export-label">Save or Resume Editing</div>
@@ -2948,14 +2949,14 @@ async function refreshPrivateLayeredExport(){
     // Owner. Everyone else (and direct tool URLs) retain standard export.
     const enable=()=>{
       layeredPdfAuthorized=true;
-      btn.textContent='Export Layered PDF (Private Beta)';
+      btn.textContent='Layered PDF';
       btn.disabled=false;
       btn.onclick=()=>openPrivateLayeredExportSetup();
     };
     btn.hidden=false;btn.style.display='block';
     const help=$('pdfLayerPrivateHelp');
     if(help){help.hidden=false;help.style.display='block';}
-    btn.textContent='Enable Layered PDF (Private Beta)';
+    btn.textContent='Layered PDF';
     btn.disabled=true;
     if(await access.check({interactive:false})){enable();return;}
     // Consent or an expired Microsoft session may require a user gesture.
@@ -2965,7 +2966,7 @@ async function refreshPrivateLayeredExport(){
       try{
         if(await access.check({interactive:true})){enable();return;}
       }catch(error){console.warn('Layered PDF authorization unavailable:',error);}
-      btn.textContent='Enable Layered PDF (Private Beta)';
+      btn.textContent='Layered PDF';
       btn.disabled=false;
       status('Private layered PDF is unavailable until Microsoft owner access is verified. Standard PDF export still works.');
     };
@@ -3256,5 +3257,6 @@ window.ahtDrawingKey = AHTDrawingKey.create({
 <script src="aht-drawing-details-v1.js?v=20261123-box1"></script>
 <script src="aht-drawing-copy-paste-v1.js?v=20261106-2"></script>
 <script src="aht-cctv-wifi-bridge-v1.js?v=20261122-b"></script>
+<script src="aht-drawing-export-ui-v1.js?v=20261129-ui1"></script>
 </body>
 </html>
