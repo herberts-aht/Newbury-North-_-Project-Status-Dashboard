@@ -48,18 +48,18 @@
      visibility:Object.fromEntries(included.map(r=>[r.id,r.visible]))
    };
  }
- function readSaved(definitions){
+ function readSaved(definitions,storageKey=STORAGE_KEY){
    try{
-     const saved=root.localStorage?.getItem(STORAGE_KEY);
+     const saved=root.localStorage?.getItem(storageKey);
      if(saved)return normalize(JSON.parse(saved),definitions);
    }catch(error){/* disabled storage or stale data */}
    return defaults(definitions);
  }
- function remember(rows,definitions){
-   try{root.localStorage?.setItem(STORAGE_KEY,JSON.stringify(normalize(rows,definitions)));}
+ function remember(rows,definitions,storageKey=STORAGE_KEY){
+   try{root.localStorage?.setItem(storageKey,JSON.stringify(normalize(rows,definitions)));}
    catch(error){/* PDF export still works without localStorage */}
  }
- function open({definitions,onExport}={}){
+ function open({definitions,onExport,storageKey=STORAGE_KEY,customPresets=null,help=null}={}){
    if(!Array.isArray(definitions)||!definitions.length||typeof onExport!=='function')
      throw Error('Layer export setup needs definitions and an export callback.');
    const doc=root.document;
@@ -98,7 +98,9 @@
      '<button type="submit" class="aht-layer-export-download">Download Layered PDF</button></div>',
      '</footer></form>'
    ].join('');
-   let state=readSaved(definitions),busy=false;
+   let state=readSaved(definitions,storageKey),busy=false;
+   if(customPresets){const wrap=dialog.querySelector('.aht-layer-export-preset-buttons');wrap.replaceChildren();for(const p of customPresets){const button=doc.createElement('button');button.type='button';button.dataset.preset=p.id;button.textContent=p.label;wrap.append(button);}}
+   if(help)dialog.querySelectorAll('.aht-layer-export-help')[1].textContent=help;
    const tbody=dialog.querySelector('tbody');
    const status=dialog.querySelector('.aht-layer-export-status');
    const submit=dialog.querySelector('.aht-layer-export-download');
@@ -149,7 +151,8 @@
    for(const button of dialog.querySelectorAll('[data-preset]')){
      button.addEventListener('click',()=>{
        if(busy)return;
-       state=preset(button.dataset.preset,collect(),definitions);render();
+       const custom=customPresets?.find(p=>p.id===button.dataset.preset);
+       state=custom?.apply?normalize(custom.apply(collect()),definitions):preset(button.dataset.preset,collect(),definitions);render();
      });
    }
    function close(){if(!busy)dialog.close();}
@@ -168,7 +171,7 @@
      try{
        const success=await onExport(options);
        if(success!==true){message('PDF was not exported. Check the tool status and retry.',true);return;}
-       remember(rows,definitions);
+       remember(rows,definitions,storageKey);
        dialog.close();
      }catch(error){message('Export failed: '+(error.message||error),true);}
      finally{busy=false;submit.disabled=false;submit.textContent='Download Layered PDF';}
