@@ -49,7 +49,7 @@ test('server checks verified Microsoft identity, never accepts a caller-supplied
      verifiedEnv=env;return authorizedUser?{ok:true,userId:authorizedUser}:{ok:false,status:401};
    }
  };
- vm.runInNewContext(server,{require:requireMock,process:{env:{}},console});
+ vm.runInNewContext(server,{require:requireMock,process:{env:{}},console:{warn:()=>{}}});
  assert.equal(typeof handler,'function');
  assert.equal((await handler({headers:new Map()})).status,403);
  authorizedUser='00000000-0000-0000-0000-000000000001';
