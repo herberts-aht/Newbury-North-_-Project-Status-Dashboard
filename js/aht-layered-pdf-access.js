@@ -10,10 +10,10 @@
     return Boolean(actor?.isSystemOwner===true&&actor.active!==false&&
       actor.isInternal!==false&&String(actor.entraUserType||'').toLowerCase()!=='guest');
   }
-  async function check(){
+  async function check({interactive=false}={}){
     if(!signedInOwner()||typeof root.getAhtAiAccessToken!=='function')return false;
     try{
-      const token=await root.getAhtAiAccessToken({interactive:false});
+      const token=await root.getAhtAiAccessToken({interactive});
       if(!token)return false;
       const response=await fetch('/api/layered-pdf-access',{
         method:'POST',credentials:'same-origin',cache:'no-store',
@@ -30,5 +30,5 @@
       return false;
     }
   }
-  root.AHTLayeredPdfAccess=Object.freeze({check});
+  root.AHTLayeredPdfAccess=Object.freeze({check,eligible:signedInOwner});
 })(window);
