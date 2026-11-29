@@ -172,7 +172,7 @@ function visibleHandle(ap,p){if(!vp)return p;const pad=Math.min(10/zoom,vp.width
   t=clamp(t,0,1);return [ap.x+dx*t,ap.y+dy*t];}
 async function hashBytes(bytes){if(!window.crypto?.subtle||!bytes?.length)return '';try{const digest=await window.crypto.subtle.digest('SHA-256',bytes.slice());return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');}catch(_){return '';}}
 function newAp(x,y){const kind=$('newKind').value,id=state.nextId++;return {id,type:'ap',page:pageNum,x,y,kind,rot:0,iconScale:1,rangeFt:60,radii:C.shapeFor(kind),
-  radioMode:'both',editBand:'2.4',zoneRanges:{'2.4':C.zoneRanges({rangeFt:60},'2.4'),'5':C.zoneRanges({rangeFt:60},'5')},
+  radioMode:'both',editBand:'both',zoneRanges:{'2.4':C.zoneRanges({rangeFt:60},'2.4'),'5':C.zoneRanges({rangeFt:60},'5')},
   name:'AP '+id,make:'',model:'',note:'',showCoverage:true};}
 function heatCanvasDraw(ctx,p,pageView,force=false){const w=pageView.width,h=pageView.height;ctx.clearRect(0,0,w,h);if(!force&&!state.showCoverage)return;
   const ppf=pointsPerFoot(),walls=state.walls.filter(m=>(m.page||1)===p);
@@ -282,9 +282,12 @@ function refreshObstructionList(){const list=$('obstructionList');list.replaceCh
     list.append(option);});
   list.value=selected?.kind==='wall'?String(selected.id):'';
 }
-function syncApRangeFields(ap){const radio=ap.radioMode==='2.4'||ap.radioMode==='5'?ap.radioMode:(ap.editBand==='5'?'5':'2.4');
+function apEditRadio(ap){return ap.radioMode==='2.4'||ap.radioMode==='5'?ap.radioMode:(['2.4','5'].includes(ap.editBand)?ap.editBand:'both');}
+function displayedApRanges(ap,radio=apEditRadio(ap)){if(radio!=='both')return C.zoneRanges(ap,radio);const a=C.zoneRanges(ap,'2.4'),b=C.zoneRanges(ap,'5');return Object.fromEntries(['strong','moderate','marginal'].map(k=>[k,Math.max(a[k],b[k])]));}
+function syncApRangeFields(ap){const radio=apEditRadio(ap);
   $('apEditBand').value=radio;$('apEditBand').disabled=ap.radioMode==='2.4'||ap.radioMode==='5';
-  const ranges=C.zoneRanges(ap,radio);
+  $('syncApRadios').disabled=ap.radioMode==='2.4'||ap.radioMode==='5';
+  const ranges=displayedApRanges(ap,radio);
   for(const zone of ['strong','moderate','marginal']){$(zone+'Range').value=ranges[zone];$(zone+'RangeValue').textContent=ranges[zone];}
 }
 function syncSelection(){const count=selectedItems().length,multiple=count>1,ap=multiple?null:selectedAp(),w=multiple?null:selectedWall(),pole=multiple?null:selectedPole();
@@ -626,13 +629,20 @@ function bind(){
     const matches=state.devices.filter(d=>d.kind===a.kind),size=apIconScale(a);
     if(!matches.length)return;remember();matches.forEach(d=>{d.iconScale=size;});draw();
     status(`Set ${matches.length} ${a.kind} AP symbol${matches.length===1?'':'s'} to ${Math.round(size*100)}% across all pages. Undo restores the previous sizes.`);};
-  edit('apRadios',(a,t)=>{a.radioMode=t.value;if(a.radioMode!=='both')a.editBand=a.radioMode;syncApRangeFields(a);});
+  edit('apRadios',(a,t)=>{a.radioMode=t.value;a.editBand=a.radioMode;syncApRangeFields(a);});
   $('apEditBand').onchange=e=>{const a=selectedAp();if(!a)return;a.editBand=e.target.value;syncApRangeFields(a);};
+  $('syncApRadios').onclick=()=>{const a=selectedAp();if(!a||a.radioMode==='2.4'||a.radioMode==='5')return;const ranges=displayedApRanges(a);remember();a.zoneRanges={...a.zoneRanges,'2.4':{...ranges},'5':{...ranges}};a.editBand='both';syncApRangeFields(a);draw();status('Applied displayed ranges to both radios. Undo restores previous settings.');};
   for(const zone of ['strong','moderate','marginal'])slider(zone+'Range',(a,t)=>{
-    const band=a.radioMode==='2.4'||a.radioMode==='5'?a.radioMode:a.editBand==='5'?'5':'2.4';
-    const ranges=C.zoneRanges(a,band),value=Number(t.value);
-    ranges[zone]=zone==='strong'?clamp(value,.5,ranges.moderate):zone==='moderate'?clamp(value,ranges.strong,ranges.marginal):clamp(value,ranges.moderate,250);
-    a.zoneRanges={...a.zoneRanges,[band]:ranges};t.value=ranges[zone];$(zone+'RangeValue').textContent=ranges[zone];
+    const band=apEditRadio(a),ranges=displayedApRanges(a,band),value=clamp(Number(t.value),.5,250);
+    ranges[zone]=value;
+    // Keep contours nested while allowing any slider to shrink immediately.
+    if(zone==='strong'){ranges.moderate=Math.max(ranges.moderate,value);ranges.marginal=Math.max(ranges.marginal,ranges.moderate);}
+    if(zone==='moderate'){ranges.strong=Math.min(ranges.strong,value);ranges.marginal=Math.max(ranges.marginal,value);}
+    if(zone==='marginal'){ranges.moderate=Math.min(ranges.moderate,value);ranges.strong=Math.min(ranges.strong,ranges.moderate);}
+    a.zoneRanges={...a.zoneRanges};
+    if(band==='both'){a.zoneRanges['2.4']={...ranges};a.zoneRanges['5']={...ranges};}
+    else a.zoneRanges[band]=ranges;
+    syncApRangeFields(a);
   });
   slider('apRotation',(a,t)=>{a.rot=Number(t.value);$('directionValue').textContent=t.value;});
   edit('apShowCoverage',(a,t)=>a.showCoverage=t.checked);
