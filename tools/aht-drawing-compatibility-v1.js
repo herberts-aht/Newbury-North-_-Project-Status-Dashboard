@@ -29,5 +29,16 @@ function accept(source,dest,items=[],ask=root.confirm?.bind(root)){
  if(!result.warnings.length)return true;
  return !!ask?.('Drawing compatibility warning\n\nSaved: '+(source.pdfName||'Unknown')+'\nOpen: '+(dest.pdfName||'Unknown')+'\n\n'+result.warnings.join('\n')+'\n\nVerify sheet order, scale, orientation and alignment before using these markups. Continue?');
 }
-root.AHTDrawingCompatibility=Object.freeze({describe,compare,accept});
+async function acceptOwner(source,dest,items=[],ask=root.confirm?.bind(root)){
+ const result=compare(source,dest,items);
+ if(!result.blocks.length)return accept(source,dest,items,ask);
+ const hard=result.blocks.filter(b=>b==='Page count differs.'||b==='Markup refers to an unavailable page.');
+ if(hard.length)throw Error('Import blocked: '+hard.join(' '));
+ let access;try{access=root.parent!==root?root.parent.AHTLayeredPdfAccess:null;}catch(_){}
+ if(!access?.eligible?.())throw Error('Import blocked: '+result.blocks.join(' '));
+ if(!ask?.('Advanced drawing alignment — System Owner only\n\nSaved: '+(source.pdfName||'Unknown')+'\nOpen: '+(dest.pdfName||'Unknown')+'\n\n'+[...result.blocks,...result.warnings].join('\n')+'\n\nCoordinates will be loaded unchanged. Verify each sheet and use Align Markups to Drawing before relying on positions. This is a review overlay, not an engineered plan. Continue with override?'))return false;
+ if(!await access.check({interactive:false})&&!await access.check({interactive:true}))throw Error('System Owner verification required.');
+ return true;
+}
+root.AHTDrawingCompatibility=Object.freeze({describe,compare,accept,acceptOwner});
 })(typeof window!=='undefined'?window:globalThis);
