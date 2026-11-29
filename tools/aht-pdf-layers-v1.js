@@ -12,7 +12,7 @@
     {id:'lidar',name:'LiDAR Detection'},
     {id:'omni',name:'Senstar OmniTrax'},
     {id:'notes',name:'Notes & Proposed Changes'},
-    {id:'key',name:'Drawing Key — Combined'}
+    {id:'key',name:'Drawing Key - Combined'}
   ];
   const optionalGroup=(doc,PDFLib,options={})=>{
     const {definitions=DEFAULT_LAYERS,visibility={}}=options;
