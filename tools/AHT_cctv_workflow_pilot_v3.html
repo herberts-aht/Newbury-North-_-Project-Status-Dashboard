@@ -3009,6 +3009,11 @@ async function exportMarkedPdf(layered=false) {
     PM.forEach(m => {
       const dev = DEV[m.type]; if (!dev) return; const c = hexRgb(dev.color, PDFLib);
       const dm = d0 * (m.size || 1);
+      const group=dev.kind==='pole'?null:dev.kind==='route'?'omni':
+        (dev.kind==='lidar'||dev.kind==='lidar360')?'lidar':
+        (dev.kind==='relocate'||m.type==='addmark'||m.type==='rmmark'||m.type==='remove')?'notes':'cameras';
+      if(pdfLayers&&group)pdfLayers.begin(page,group);
+      try {
       if (dev.kind === 'relocate') {
         const pts=relocVisiblePoints(m,dm), col=hexRgb(/^#[0-9a-fA-F]{6}$/.test(m.arrowColor||'')?m.arrowColor:DEV.relocate.color,PDFLib);
         const {stroke:sw,radius:r,head}=moveArrowGeometry(dm);
@@ -3042,7 +3047,7 @@ async function exportMarkedPdf(layered=false) {
       } else if (dev.kind === 'lidar360') {
         drawIconPdf(actualDev(dev,m),m.x,m.y,dm,polygon,text,hexRgb,PDFLib);
       } else if (dev.kind === 'pole') {
-        ensurePole(m);drawIconPdf(DEV.pole3,m.x,m.y,dm,polygon,text,hexRgb,PDFLib);
+        ensurePole(m);inLayer('poles',()=>drawIconPdf(DEV.pole3,m.x,m.y,dm,polygon,text,hexRgb,PDFLib));
         m.heads.forEach(h=>{
           const a=poleHeadAngle(m,h)*Math.PI/180,pos=poleHeadPosition(m,h,dm),start=conv(m.x,m.y),end=conv(pos.x,pos.y),headDev=poleHeadDev(h),headSize=dm*.52;
           page.drawLine({start:{x:start[0],y:start[1]},end:{x:end[0],y:end[1]},thickness:Math.max(1.5,dm*.085),color:rgb(.29,.33,.39),lineCap:1});
@@ -3080,7 +3085,8 @@ async function exportMarkedPdf(layered=false) {
         drawIconPdf(actualDev(dev,m), m.x, m.y, dm, polygon, text, hexRgb, PDFLib);
         // The optional viewing area was already drawn behind this camera.
       }
-      if ($('notesChk').checked && m.note) text(m.note, m.x + dm * 0.7, m.y - dm * 0.7, d0 * 0.55, black, false);
+            } finally {if(pdfLayers&&group)pdfLayers.end(page);}
+      if ($('notesChk').checked && m.note) inLayer('notes',()=>text(m.note,m.x+dm*.7,m.y-dm*.7,d0*.55,black,false));
     });
     areas.forEach(m => inLayer('notes',()=>{ const col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(), G = callGeom(m, wPdf, vp);
       if (G.leader) { const a = conv(G.lx, G.ly), b = conv(G.leader[0], G.leader[1]); page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: Math.max(1, sw * 0.7), color: col }); }
