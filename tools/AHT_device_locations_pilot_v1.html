@@ -323,6 +323,7 @@
 
 <script src="aht-change-log-xlsx.js"></script>
 <link rel="stylesheet" href="aht-drawing-shell-v1.css?v=20261129-ui1">
+<link rel="stylesheet" href="aht-layered-pdf-setup-v1.css?v=20261129-1">
 </head>
 <body>
 <div id="app">
@@ -630,7 +631,7 @@
 
     <section class="workflow-step" id="exportSection">
       <div class="step-heading"><span class="step-number">5</span><h2>Save / Share</h2></div>
-      <button id="pdfBtn" class="primary full export-main">Export Marked-Up PDF</button>
+      <button id="pdfBtn" class="primary full export-main">Export Marked-Up PDF</button><button id="pdfLayerBtn" type="button" hidden disabled style="display:none">Layered PDF</button>
       <div class="muted export-help">Share this PDF with engineering or the client for review.</div>
 
       <div class="minor-label export-label">Save or Resume Editing</div>
@@ -677,6 +678,9 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="aht-drawing-key-v1.js?v=20261125-monitor1"></script>
+<script src="aht-pdf-layers-v1.js?v=20261129-1"></script>
+<script src="aht-layered-pdf-setup-v1.js?v=20261129-2"></script>
+<script src="aht-discipline-layered-export-v1.js?v=20261129-1"></script>
 <script>
 const CFG = {"title":"AHT Device Locations — Audio / Displays / Wi-Fi / Theater","fileTag":"Device Locations","iconScale":1.25,"devices":[{"key":"speaker","label":"Speaker (SPK)","style":"tile","color":"#ff7f00","glyph":"SPK","preview":"circle","kind":"point"},{"key":"invspk","label":"Invisible speaker","style":"tile","color":"#2776bb","fill":"#addef7","glyph":"SPK","preview":"circle","kind":"point"},{"key":"sub","label":"Subwoofer (SUB)","style":"tile","color":"#ffbf00","glyph":"SUB","preview":"circle","kind":"point"},{"key":"landspk","label":"Landscape Speaker","style":"speakerSymbol","color":"#3a8d59","fill":"#e9fbef","glyph":"LSP","preview":"cone","kind":"point"},{"key":"landsub","label":"Landscape Subwoofer","style":"speakerSymbol","color":"#687b29","fill":"#f0f5d5","glyph":"LSUB","preview":"cone","kind":"point"},{"key":"soundbar","label":"Soundbar","style":"soundbarSymbol","color":"#8350b8","fill":"#f6edfe","glyph":"SB","preview":"cone","kind":"point"},{"key":"addmark","label":"ADDED device (green ring)","style":"addring","color":"#39ff14","overlay":true,"kind":"point"},{"key":"rmmark","label":"REMOVE existing (red ring + X)","style":"rmring","color":"#e00000","overlay":true,"kind":"point"}],"preview":{"title":"Illustrative Speaker Coverage","presets":[{"name":"Small","r":5},{"name":"Medium","r":8},{"name":"Large","r":12}],"defaultPreset":1,"disclaimer":"Illustrative relative guide only; not acoustic modeling or verified distance. PDF coverage export is optional and off by default."}};
 const NS = 'http://www.w3.org/2000/svg';
@@ -1978,7 +1982,11 @@ $('ahtXlsxBtn').onclick = async () => {
 
 // ---------- export marked-up PDF ----------
 function hexRgb(h, PDFLib) { const n = parseInt(h.slice(1), 16); return PDFLib.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
-$('pdfBtn').onclick = async () => {
+const disciplineLayers=[{"id":"tv_confirmed","name":"Confirmed TVs"},{"id":"tv_future","name":"Future TVs"},{"id":"tv_prewire","name":"Rough-in TVs"},{"id":"monitors","name":"Monitors"},{"id":"speakers","name":"Speakers"},{"id":"subs","name":"Subwoofers"},{"id":"outdoor_audio","name":"Outdoor Audio"},{"id":"soundbars","name":"Soundbars"},{"id":"wifi","name":"Wi-Fi Access Points"},{"id":"theater","name":"Theater"},{"id":"coverage","name":"Illustrative Coverage"},{"id":"notes","name":"Notes & Changes"},{"id":"areas","name":"Design Areas"},{"id":"key","name":"Drawing Key - Combined"}];
+const disciplineLayerFor=m=>m.type==='tv'?'tv_'+tvStatusOf(m):({monitor:'monitors',speaker:'speakers',invspk:'speakers',sub:'subs',landspk:'outdoor_audio',landsub:'outdoor_audio',soundbar:'soundbars',apind:'wifi',apout:'wifi',projector:'theater',screenfixed:'theater',screenmotor:'theater'})[m.type]||'notes';
+$('pdfBtn').onclick=()=>exportDisciplinePdf();
+async function exportDisciplinePdf(settings=null){
+ if(settings&&!await window.AHTDisciplineLayeredExport.authorized()){status('System Owner verification required.');return false;}
   if (!pdfBytes || !vp) { status('Choose a plan first.'); return; }
   const missing=markers.filter(m=>m.type!=='area'&&!m.note); if(missing.length&&!confirm(missing.length+' markups have no room/area. Export anyway?'))return;
   status('Building PDF for all marked pages…');
@@ -1987,6 +1995,8 @@ $('pdfBtn').onclick = async () => {
   try {
     const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
     const doc = await PDFDocument.load(pdfBytes.slice(0));
+    const layers=settings?window.AHTPdfLayers.create(doc,PDFLib,settings):null;
+    const inLayer=(page,id,draw)=>!layers?draw():layers.refs.has(id)?layers.withLayer(page,id,draw):undefined;
     const font = await doc.embedFont(StandardFonts.HelveticaBold);
     // The JSON stores device locations on every page; export all of them, not
     // just the page that happened to be visible when Export was pressed.
@@ -2013,8 +2023,8 @@ $('pdfBtn').onclick = async () => {
     };
     const d0 = iconBase();
     // Optional, translucent illustrative coverage under the devices (never a verified acoustic prediction).
-    const pdfGuideOn=$('pdfCoverage').checked && $('showAllCoverage').checked;
-    if (pdfGuideOn) PM.filter(m=>m.showRange===true).forEach(m=>{
+    const pdfGuideOn=layers||($('pdfCoverage').checked && $('showAllCoverage').checked);
+    if (pdfGuideOn) PM.filter(m=>m.showRange===true).forEach(m=>inLayer(page,'coverage',()=>{
       const dev=DEV[m.type], spec=dev && previewSpec(dev,m); if(!spec) return;
       if(isAccessPoint(dev)){
         for(const ring of wifiRingsFor(m)) polygon(previewPoly(m,wifiCoverageSpec(m,ring)),hexRgb(ring.color,PDFLib),.11,hexRgb(ring.color,PDFLib),.95,1.6);
@@ -2022,16 +2032,16 @@ $('pdfBtn').onclick = async () => {
       }
       const sty=pStyle(dev,m);
       polygon(previewPoly(m,spec),hexRgb(sty.fill,PDFLib),sty.fillOpacity,hexRgb(sty.stroke,PDFLib),sty.strokeOpacity,Math.max(.7,sty.strokeWidth));
-    });
+    }));
     const white = rgb(1, 1, 1), black = rgb(0.1, 0.1, 0.1);
     const wPdf = (t, f) => font.widthOfTextAtSize(t, f);
     const areas = pageAreas();
-    areas.forEach(m => { const r = areaRect(m), col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(); const rp = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
-      polygon(rp, col, m.shade == null ? 0.12 : m.shade, null, 0, 0); polygon(rp, null, 0, col, 1, sw, [sw * 4, sw * 3]); });
+    areas.forEach(m => inLayer(page,'areas',()=>{ const r = areaRect(m), col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(); const rp = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
+      polygon(rp, col, m.shade == null ? 0.12 : m.shade, null, 0, 0); polygon(rp, null, 0, col, 1, sw, [sw * 4, sw * 3]); }));
     PM.forEach(m => {
       const dev = DEV[m.type]; if (!dev) return; const c = hexRgb(dev.color, PDFLib);
       const dm = d0 * (m.size || 1);
-      if (dev.kind === 'relocate') {
+      inLayer(page,disciplineLayerFor(m),()=>{if (dev.kind === 'relocate') {
         const pts=relocVisiblePoints(m,dm), col=rgb(1,242/255,0), r=dm*.85;
         pts.slice(1).forEach((b,i)=>{const a=conv(...pts[i]), z=conv(...b);page.drawLine({start:{x:a[0],y:a[1]},end:{x:z[0],y:z[1]},thickness:Math.max(3,dm*.29),color:col});});
         const a=pts[pts.length-2], b=pts[pts.length-1],theta=Math.atan2(b[1]-a[1],b[0]-a[0]);
@@ -2044,21 +2054,22 @@ $('pdfBtn').onclick = async () => {
       } else {
         drawIconPdf(actualDev(dev,m), m.x, m.y, dm, polygon, text, hexRgb, PDFLib);
       }
-      if ($('notesChk').checked && m.note) text(m.note, m.x + dm * 0.7, m.y - dm * 0.7, d0 * 0.55, black, false);
+      });
+      if ((layers||$('notesChk').checked) && m.note) inLayer(page,'notes',()=>text(m.note, m.x + dm * 0.7, m.y - dm * 0.7, d0 * 0.55, black, false));
     });
-    pageArrowNotes().forEach(m=>{
+    pageArrowNotes().forEach(m=>inLayer(page,'notes',()=>{
       const G=arrowNoteGeom(m,wPdf,vp),col=hexRgb(m.color||ARROW_NOTE_COLOR,PDFLib);
       noteTargets(m).forEach(tip=>{const A=arrowNoteGeom(m,wPdf,vp,tip),start=conv(...A.start),end=conv(...A.end);
         page.drawLine({start:{x:start[0],y:start[1]},end:{x:end[0],y:end[1]},thickness:A.stroke,color:col});polygon(A.arrow,col,1,null,0,0);
       });
       polygon([[G.bx,G.by],[G.bx+G.w,G.by],[G.bx+G.w,G.by+G.h],[G.bx,G.by+G.h]],rgb(1,1,1),.95,col,1,G.stroke*.75);
       G.lines.forEach((line,i)=>text(String(line).replace(/[^\x20-\x7e]/g,'?'),G.lx,G.base(i),G.fs,col,true));
-    });
-    areas.forEach(m => { const col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(), G = callGeom(m, wPdf);
+    }));
+    areas.forEach(m => inLayer(page,'areas',()=>{ const col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(), G = callGeom(m, wPdf);
       if (G.leader) { const a = conv(G.lx, G.ly), b = conv(G.leader[0], G.leader[1]); page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: Math.max(1, sw * 0.7), color: col }); }
       polygon([[G.bx, G.by], [G.bx + G.w, G.by], [G.bx + G.w, G.by + G.h], [G.bx, G.by + G.h]], rgb(1, 1, 1), 0.95, col, 1, sw * 0.8);
-      G.lines.forEach((t, i) => text(t, G.lx, G.base(i), G.fs, col, true)); });
-    window.ahtDrawingKey?.drawPdf({pageNumber:p,viewport:vp,page,conv,polygon,text,rgb,drawIconPdf,hexRgb,PDFLib});
+      G.lines.forEach((t, i) => text(t, G.lx, G.base(i), G.fs, col, true)); }));
+    inLayer(page,'key',()=>window.ahtDrawingKey?.drawPdf({pageNumber:p,viewport:vp,page,conv,polygon,text,rgb,drawIconPdf,hexRgb,PDFLib}));
         // AHT_BRANDED_EXPORT_V1: compact, two-line plan stamp; no counts or dates.
     const fs = Math.max(8, Math.min(10, Math.max(vp.width, vp.height) / 360));
     const stampTitle = 'AHT GLOBAL - PRELIMINARY';
@@ -2074,11 +2085,13 @@ $('pdfBtn').onclick = async () => {
     text(stampSub, bx + fs * .7, by + fs * 2.42, subSize, black, false);
     }
     const out = await doc.save({ useObjectStreams: false });
-    download(baseName() + ' - Device Locations (marked up).pdf', new Blob([out], { type: 'application/pdf' }));
+    download(baseName() + ' - Device Locations'+(layers?' (interactive layers)':' (marked up)')+'.pdf', new Blob([out], { type: 'application/pdf' }));
     status('Exported marked-up PDF with changes on every marked page. Original file is untouched.');
+    return true;
   } catch (err) { console.error(err); status('Export failed: ' + err.message); }
   finally {pageNum=originalPageNum;vp=originalView;exportButton.disabled=false;}
-};
+}
+window.AHTDisciplineLayeredExport.install({definitions:disciplineLayers,storageKey:'aht:device:layered-pdf-setup:v1',ready:()=>!!(pdfBytes&&vp),onExport:exportDisciplinePdf,status});
 function drawIconPdf(dev, cx, cy, d, polygon, text, hexRgb, PDFLib) {
   const P = iconParts(dev, cx, cy, d);
   P.polys.forEach(p => polygon(p.pts, p.fill ? hexRgb(p.fill, PDFLib) : null, 1, p.stroke ? hexRgb(p.stroke, PDFLib) : null, 1, p.sw));
