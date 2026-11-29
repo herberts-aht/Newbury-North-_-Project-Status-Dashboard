@@ -706,6 +706,7 @@ function bind(){
       const dy=e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0;
       remember();for(const {kind,item} of selectedItems()){if(kind==='wall')translateObstruction(item,dx,dy);else{item.x+=dx;item.y+=dy;}}draw();}
   });
+  window.AHTDrawingAlignment.install({anchor:'openBtn',ready:()=>!!(pdfDoc&&vp),count:()=>state.devices.length+state.walls.length+state.poles.length,page:()=>pageNum,capture:()=>JSON.stringify({devices:state.devices,walls:state.walls,poles:state.poles}),restore:raw=>Object.assign(state,JSON.parse(raw)),move:(dx,dy,page)=>{for(const m of [...state.devices,...state.poles])if(page===null||(m.page||1)===page){m.x+=dx;m.y+=dy;}for(const w of state.walls)if(page===null||(w.page||1)===page)translateObstruction(w,dx,dy);},undo:remember,redraw:()=>{syncSelection();draw();},status});
   updateUndo();updateMode();status('Ready · Pilot v0.6.3');
 }
 const wifiLayers=[
