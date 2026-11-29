@@ -144,10 +144,10 @@ const resume=group('Continue existing work');if(revision)resume.append(revision)
 const current=group('Current drawing');const file=$('fileName')||$('fileLabel');if(file)current.append(file);const page=$('pageRow');if(page)current.append(page);
 if(advanced.length){const fold=document.createElement('details');fold.className='aht-file-advanced';const summary=document.createElement('summary');summary.textContent='Advanced drawing tools';fold.append(summary);for(const b of advanced)fold.append(b);plan.append(fold);}
 const oldSource=plan.querySelector('.aht-source-switch');if(oldSource&&!oldSource.children.length)oldSource.remove();
-const exportHead=exp.querySelector('.step-heading h2')||exp.querySelector('h2');if(exportHead){exportHead.textContent=exportHead.textContent.replace(/Save\s*[&/]\s*Export|^Export$/i,'Save / Export');exportHead.classList.add('aht-save-heading');}
+const exportHead=exp.querySelector('.step-heading h2')||exp.querySelector('h2');if(exportHead){exportHead.textContent=exportHead.textContent.replace(/Save\s*[&/]\s*Export|^Export$/i,'Save / Export');}
 save.classList.add('aht-save-revision');const quick=exp.querySelector('.aht-shared-export');if(quick){const label=document.createElement('div');label.className='aht-file-label';label.textContent='Quick exports';quick.before(label);}
 function labelButton(b,label){const n=b.querySelector('b,strong');if(!n)return;const span=b.querySelector('span');if(span)span.textContent=label;else{for(const node of [...b.childNodes])if(node.nodeType===3)node.remove();b.append(document.createTextNode(label));}}
-function navs(){const nav=$('ahtWorkflowNav')||$('ahtGuidedSteps')||$('ahtGuided')||$('workflow');if(!nav)return;const buttons=[...nav.querySelectorAll('button[data-aht-jump],button[data-target],button[data-to],button[data-step],.aht-guided-link')];const first=buttons[0],last=buttons.at(-1);if(first)labelButton(first,'New / Open');if(last){labelButton(last,'Save / Export');last.classList.add('aht-save-jump');}
+function navs(){const nav=$('ahtWorkflowNav')||$('ahtGuidedSteps')||$('ahtGuided')||$('workflow');if(!nav)return;const buttons=[...nav.querySelectorAll('button[data-aht-jump],button[data-target],button[data-to],button[data-step],.aht-guided-link')];const first=buttons[0],last=buttons.at(-1);if(first)labelButton(first,'New / Open');if(last){labelButton(last,'Save / Export');}
 const sticky=$('ahtStickyControls')||$('ahtStickyWorkflowStack')||$('ahtGuided')||$('workflow');const sidebar=$('sidebar');if(!sticky||!sidebar)return;const sync=()=>{const h=Math.ceil(sticky.getBoundingClientRect().height);sidebar.style.setProperty('--aht-file-sticky-height',h+8+'px');};sync();if(typeof ResizeObserver==='function')new ResizeObserver(sync).observe(sticky);}
 navs();requestAnimationFrame(navs);
 const style=document.createElement('style');style.textContent=
@@ -157,14 +157,13 @@ const style=document.createElement('style');style.textContent=
 '#ahtFileOpenGroups button,.aht-file-advanced button{width:100%!important;min-height:34px!important;height:auto!important;white-space:normal!important;line-height:1.25!important;padding:7px 8px!important;margin:0!important;border:1px solid #abc5d9!important;background:#fff!important;color:#205c82!important;border-radius:6px!important;font-size:11px!important;font-weight:650!important}'+
 '#ahtFileOpenGroups #fileName,#ahtFileOpenGroups #fileLabel{overflow-wrap:anywhere;margin:0!important}'+
 '.aht-file-advanced{border:1px solid #cbdde8;border-radius:7px;padding:8px;margin-top:8px;background:#f7fafc}.aht-file-advanced summary{cursor:pointer;color:#315b78;font-weight:650;font-size:11px}.aht-file-advanced button{margin-top:6px!important}'+
-'#sidebar .aht-save-jump,#sidebar #ahtSaveDrawingRevision{border:1px solid #28865b!important;color:#23764e!important;background:#fff!important;box-shadow:none!important;outline-color:#28865b!important}'+
-'#sidebar .aht-save-jump[aria-current=step],#sidebar .aht-save-jump.active,#sidebar .aht-save-jump:hover,#sidebar #ahtSaveDrawingRevision:hover{background:#eaf6ef!important;border-color:#28865b!important}'+
-'#sidebar #ahtSaveDrawingRevision{min-height:38px;white-space:normal;font-weight:700}.aht-save-heading{color:#23764e!important}'+
+'#sidebar #ahtSaveDrawingRevision{border:1px solid #28865b!important;color:#23764e!important;background:#fff!important;box-shadow:none!important;outline-color:#28865b!important}'+
+'#sidebar #ahtSaveDrawingRevision:hover{background:#eaf6ef!important;border-color:#28865b!important}'+
+'#sidebar #ahtSaveDrawingRevision{min-height:38px;white-space:normal;font-weight:700}'+
 '#sidebar #selectBtn{min-width:0!important;width:100%!important;min-height:32px!important;height:auto!important;white-space:normal!important;line-height:1.25!important;padding:6px 4px!important;overflow:visible!important}'+
 '#sidebar #ahtStickyControls,#sidebar #ahtStickyWorkflowStack,#sidebar #ahtGuided,#sidebar #workflow{overflow:visible!important;max-height:none!important;flex-shrink:0}'+
 '#sidebar .workflow-step,#sidebar .aht-step-block,#sidebar #openSection,#sidebar #placeSection,#sidebar #adjustSection,#sidebar #wallsSection,#sidebar #reviewSection,#sidebar #drawingKeySection,#sidebar #exportSection{scroll-margin-top:var(--aht-file-sticky-height,260px)!important}'+
-'#sidebar #ahtStickyControls .aht-workflow-grid,#sidebar #ahtGuidedSteps .aht-guided-grid,#sidebar #ahtGuided .grid,#sidebar #workflow .steps{grid-template-columns:repeat(3,minmax(0,1fr))!important}'+
-'#sidebar .aht-save-jump{grid-column:1/-1;min-height:30px!important;display:flex!important;flex-direction:row!important;align-items:center;justify-content:center;gap:6px}';
+'#sidebar #ahtStickyControls .aht-workflow-grid,#sidebar #ahtGuidedSteps .aht-guided-grid,#sidebar #ahtGuided .grid,#sidebar #workflow .steps{grid-template-columns:repeat(3,minmax(0,1fr))!important}';
 document.head.append(style);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run,{once:true});else run();
