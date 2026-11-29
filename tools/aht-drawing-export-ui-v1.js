@@ -55,16 +55,55 @@ const c=new Uint8Array(46+n.length),w=new DataView(c.buffer);w.setUint32(0,0x020
 parts.push(h,a);central.push(c);offset+=h.length+a.length;cs+=c.length;}
 const end=new Uint8Array(22),v=new DataView(end.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,cs,true);v.setUint32(16,offset,true);return new Blob([...parts,...central,end],{type:'application/zip'});}
 const btn=document.createElement('button');btn.type='button';btn.className='primary full';btn.textContent='Save & Export…';section.querySelector('.aht-shared-export')?.before(btn);if(!btn.isConnected)section.prepend(btn);
-const d=document.createElement('dialog');d.style.cssText='width:min(480px,92vw);max-height:90vh;overflow:auto;padding:20px;border:1px solid #7890a8;border-radius:12px;background:#fff;color:#16334d;box-shadow:0 12px 50px #0005;';
-d.innerHTML='<h2 style="margin:0 0 12px">Save & Export</h2><p style="font-size:12px">Name the matching drawing and editable work once.</p><label>Base file name<input id="aneName" style="width:100%;box-sizing:border-box"></label><div style="display:flex;gap:8px;margin-top:8px"><label style="flex:1">Date<input type="date" id="aneDate" style="width:100%"></label><label style="flex:1">Revision<input id="aneRev" style="width:100%" placeholder="V1"></label><button type="button" id="aneNext" style="align-self:end">+1</button></div><div style="margin-top:12px"><label style="display:block"><input type="checkbox" id="anePdf" checked> Standard marked-up PDF</label><label style="display:block"><input type="checkbox" id="aneJson" checked> Editable work (JSON)</label></div><label style="display:block;margin-top:12px">Packaging<select id="aneFormat" style="width:100%"><option value="separate">Separate files</option><option value="zip">ZIP package</option></select></label><p style="font-size:12px">Your browser controls the download folder. Safari: Settings → General → File download location → Ask for each download. Layered PDF is available in the existing private export menu.</p><pre id="anePreview" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#eef4fa;padding:10px;border-radius:6px;font-size:12px"></pre><p id="aneStatus" role="status" style="font-size:12px"></p><div id="aneLinks" style="display:grid;gap:6px"></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" id="aneCancel">Close</button><button type="button" class="primary" id="aneGo">Generate files</button></div>';
+const d=document.createElement('dialog');d.className='aht-named-export-dialog';
+d.setAttribute('aria-labelledby','aneTitle');
+const style=document.createElement('style');
+style.textContent=`
+dialog.aht-named-export-dialog{width:min(680px,calc(100vw - 24px));max-width:680px;max-height:88vh;margin:auto;padding:0;border:1px solid #a3bfd0;border-radius:13px;background:#fff;color:#1d3449;box-shadow:0 20px 66px rgba(16,42,66,.30);font:13px/1.45 Arial,Helvetica,sans-serif;overflow:hidden;}
+dialog.aht-named-export-dialog::backdrop{background:rgba(14,32,47,.60)}
+.aht-named-export-dialog *{box-sizing:border-box}
+.aht-named-export-dialog .ane-panel{display:flex;flex-direction:column;max-height:88vh;margin:0}
+.aht-named-export-dialog .ane-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;background:#eaf3f9;padding:19px 22px 14px;border-bottom:1px solid #c5dbe9}
+.aht-named-export-dialog .ane-head h2{font:700 19px/1.3 Arial,Helvetica,sans-serif;text-transform:none;letter-spacing:0;color:#173b59;margin:0 0 5px}
+.aht-named-export-dialog .ane-head p{margin:0;color:#435f76;font-size:12px}
+.aht-named-export-dialog .ane-body{overflow:auto;min-height:0;padding:19px 22px;display:grid;gap:17px}
+.aht-named-export-dialog .ane-field{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0;font-size:12px;font-weight:700;color:#315b78}
+.aht-named-export-dialog input:not([type=checkbox]),.aht-named-export-dialog select{display:block;width:100%;height:40px;min-height:40px;max-height:none;border:1px solid #b9ccd9;border-radius:6px;padding:8px 11px;background:white;color:#173b59;font:13px/1.3 Arial,Helvetica,sans-serif;margin:0;box-shadow:none}
+.aht-named-export-dialog select{appearance:auto}
+.aht-named-export-dialog input:focus-visible,.aht-named-export-dialog select:focus-visible,.aht-named-export-dialog button:focus-visible,.aht-named-export-dialog a:focus-visible{outline:2px solid #1e679e;outline-offset:2px}
+.aht-named-export-dialog .ane-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:10px}
+.aht-named-export-dialog .ane-section-title{display:block;font-weight:700;font-size:12px;color:#315b78;margin:0 0 8px}
+.aht-named-export-dialog .ane-choice-list{border:1px solid #cbdde8;border-radius:8px;overflow:hidden}
+.aht-named-export-dialog .ane-choice{display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 13px;margin:0;color:#173b59;font-size:13px;font-weight:600;background:white;cursor:pointer}
+.aht-named-export-dialog .ane-choice + .ane-choice{border-top:1px solid #e0eaf0}
+.aht-named-export-dialog .ane-choice:has(input:checked){background:#f4f9fc}
+.aht-named-export-dialog .ane-choice input[type=checkbox]{width:17px;height:17px;min-width:17px;accent-color:#1e679e;margin:0}
+.aht-named-export-dialog .ane-choice small{display:block;font-weight:400;font-size:11px;color:#5b7082;margin-top:2px}
+.aht-named-export-dialog .ane-preview{background:#f0f6fa;border:1px solid #d1e2ec;border-radius:8px;padding:12px 14px}
+.aht-named-export-dialog #anePreview{font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#173b59;background:none;border:0;margin:0;padding:0}
+.aht-named-export-dialog .ane-help{font-size:11px;color:#5b7082;line-height:1.55;margin:0}
+.aht-named-export-dialog .ane-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#f6fafc;border-top:1px solid #cbdde8;padding:12px 20px}
+.aht-named-export-dialog .ane-footer p{font-size:12px;color:#315b78;margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+.aht-named-export-dialog .ane-actions{display:flex;gap:8px;flex-shrink:0}
+.aht-named-export-dialog button{font:13px/1.3 Arial,Helvetica,sans-serif;min-height:40px;padding:9px 13px;border:1px solid #a3c0d2;border-radius:7px;background:#fff;color:#173b59;cursor:pointer;margin:0;box-shadow:none;white-space:nowrap}
+.aht-named-export-dialog button.ane-primary{background:#1c6399;color:#fff;border-color:#1c6399;font-weight:700}
+.aht-named-export-dialog button:disabled{opacity:.5;cursor:wait}
+.aht-named-export-dialog button.ane-x{background:transparent;border:0;min-height:26px;min-width:26px;padding:0 3px;font-size:24px;line-height:1;color:#456478}
+.aht-named-export-dialog #aneLinks{display:grid;gap:8px}
+.aht-named-export-dialog #aneLinks:empty{display:none}
+.aht-named-export-dialog #aneLinks a{font-size:13px;min-height:40px;background:#f7fbff;padding:11px 13px!important}
+@media(max-width:520px){dialog.aht-named-export-dialog{width:calc(100vw - 12px);max-height:94vh}.aht-named-export-dialog .ane-panel{max-height:94vh}.aht-named-export-dialog .ane-head,.aht-named-export-dialog .ane-body{padding:14px}.aht-named-export-dialog .ane-footer{flex-direction:column;align-items:stretch;padding:12px 14px}.aht-named-export-dialog .ane-actions{justify-content:flex-end}.aht-named-export-dialog .ane-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:6px}}
+`;
+document.head.append(style);
+d.innerHTML='<div class="ane-panel"><header class="ane-head"><div><h2 id="aneTitle">Save &amp; Export</h2><p>Name and save matching drawing revisions and editable work.</p></div><button type="button" class="ane-x" id="aneX" aria-label="Close">×</button></header><div class="ane-body"><label class="ane-field">Base file name<input id="aneName" type="text"></label><div class="ane-fields"><label class="ane-field">Date<input type="date" id="aneDate"></label><label class="ane-field">Revision<input type="text" id="aneRev" placeholder="V1"></label><button type="button" id="aneNext" title="Increment revision">+1</button></div><div><span class="ane-section-title">Files to include</span><div class="ane-choice-list"><label class="ane-choice"><input type="checkbox" id="anePdf" checked><span>Standard marked-up PDF<small>Drawing ready to view or share.</small></span></label><label class="ane-choice"><input type="checkbox" id="aneJson" checked><span>Editable work (JSON)<small>Reload your markups and settings in the tool.</small></span></label></div></div><label class="ane-field">Packaging<select id="aneFormat"><option value="separate">Separate files</option><option value="zip">Combined ZIP package</option></select></label><div class="ane-preview"><span class="ane-section-title">File preview</span><pre id="anePreview"></pre></div><div id="aneLinks"></div><p class="ane-help">Your browser controls the download folder. Safari: Settings → General → File download location → Ask for each download. Layered PDF is available in the existing private export menu.</p></div><footer class="ane-footer"><p id="aneStatus" role="status"></p><div class="ane-actions"><button type="button" id="aneCancel">Cancel</button><button type="button" class="ane-primary" id="aneGo">Generate files</button></div></footer></div>';
 document.body.append(d);const $=id=>d.querySelector('#ane'+id),fields=['Name','Date','Rev','Pdf','Json','Format'];
 const stem=()=>[clean($('Name').value),stamp($('Date').value),clean($('Rev').value)].filter(Boolean).join('_');
 function preview(){const n=stem();$('Preview').textContent=[$('Format').value==='zip'?n+'.zip contains:':null,$('Pdf').checked?n+'.pdf':null,$('Json').checked?n+'.json':null].filter(Boolean).join('\n');$('Go').disabled=busy||!clean($('Name').value)||!($('Pdf').checked||$('Json').checked);}
 let urls=[];function clearLinks(){urls.forEach(u=>URL.revokeObjectURL(u));urls=[];$('Links').replaceChildren();}
 fields.forEach(id=>$(id).addEventListener('input',()=>{clearLinks();$('Status').textContent='';preview();}));$('Next').onclick=()=>{const m=$('Rev').value.match(/^(.*?)(\d+)$/);$('Rev').value=m?m[1]+(Number(m[2])+1):'V1';clearLinks();preview();};
 btn.onclick=()=>{if(busy)return;clearLinks();const pref=read();$('Name').value=pref.name||clean(project()+'_'+discipline.replaceAll(' ','_'));$('Date').value=today();$('Rev').value=pref.rev||'V1';$('Pdf').checked=pref.pdf!==false;$('Json').checked=pref.json!==false;$('Format').value=pref.format||'separate';$('Status').textContent='';preview();d.showModal();};
-$('Cancel').onclick=()=>{if(!busy)d.close();};d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});d.addEventListener('close',clearLinks);
-$('Go').onclick=async()=>{if(busy||$('Go').disabled)return;busy=true;preview();$('Cancel').disabled=true;fields.forEach(id=>$(id).disabled=true);$('Next').disabled=true;clearLinks();const n=stem(),wantPdf=$('Pdf').checked,wantJson=$('Json').checked,format=$('Format').value;
+$('Cancel').onclick=$('X').onclick=()=>{if(!busy)d.close();};d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});d.addEventListener('close',clearLinks);
+$('Go').onclick=async()=>{if(busy||$('Go').disabled)return;busy=true;preview();$('Cancel').disabled=true;$('X').disabled=true;fields.forEach(id=>$(id).disabled=true);$('Next').disabled=true;clearLinks();const n=stem(),wantPdf=$('Pdf').checked,wantJson=$('Json').checked,format=$('Format').value;
 try{$('Status').textContent='Generating selected files…';captured=[];
 if(wantPdf){await standard.onclick.call(standard);if(!captured.some(f=>/\.pdf$/i.test(f.name)))throw Error('PDF export did not complete. Check the open drawing and export confirmations.');}
 if(wantJson){await save.onclick.call(save);if(!captured.some(f=>/\.json$/i.test(f.name)))throw Error('JSON export did not complete.');}
@@ -72,5 +111,5 @@ let files=captured.map(f=>({name:n+(/\.pdf$/i.test(f.name)?'.pdf':'.json'),blob:
 write({name:$('Name').value,rev:$('Rev').value,pdf:wantPdf,json:wantJson,format});
 for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f.blob);urls.push(a.href);a.download=f.name;a.textContent='Save '+f.name;a.style.cssText='display:block;color:#155b95;overflow-wrap:anywhere;padding:8px;border:1px solid #a5bad0;border-radius:6px';$('Links').append(a);}
 $('Status').textContent='Files ready. Click each Save link to download with the chosen name and your browser’s folder settings. Confirm the files before closing.';
-}catch(e){$('Status').textContent=e.message||String(e);}finally{captured=null;busy=false;fields.forEach(id=>$(id).disabled=false);$('Next').disabled=false;$('Cancel').disabled=false;preview();}};
+}catch(e){$('Status').textContent=e.message||String(e);}finally{captured=null;busy=false;fields.forEach(id=>$(id).disabled=false);$('Next').disabled=false;$('Cancel').disabled=false;$('X').disabled=false;preview();}};
 })();
