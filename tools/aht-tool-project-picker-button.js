@@ -4,8 +4,8 @@
  */
 (function () {
   'use strict';
-  const choose = document.getElementById('chooseBtn');
-  const input = document.getElementById('fileInput');
+  const choose = document.getElementById('chooseBtn') || document.getElementById('openBtn');
+  const input = document.getElementById('fileInput') || document.getElementById('pdfFile');
   if (!choose || !input) return;
   const row = document.createElement('div');
   row.className = 'aht-source-switch';
