@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>AHT CCTV Camera Markup Tool · Security V3.5.10</title>
+<title>AHT CCTV Camera Markup Tool · Security V3.5.11</title>
+<!-- AHT_CCTV_V3_5_11: optional-content layered PDF export beta; standard export preserved -->
 <!-- AHT_CCTV_V3_5_10: visible project-linked SharePoint button using authenticated dashboard picker API -->
 <!-- AHT_CCTV_V3_5_9: use the same authenticated project-PDF picker bridge as the other four markup editors -->
 <!-- AHT_CCTV_V3_5_8: AHT-standard jump navigation, one scrolling sidebar, preserved drawing engine -->
@@ -869,6 +870,8 @@ button, input, select, textarea { outline-offset:2px; }
       <!-- AHT_PDF_LEGEND_TOGGLE_V3: opt-in PDF title/device legend -->
       <div class="muted export-help" style="margin-bottom:9px">Off by default. Leave unchecked to keep the plan clear; your actual notes and markups still export.</div>
       <button id="pdfBtn" class="primary full export-main">Export Marked-Up PDF</button>
+       <button type="button" id="pdfLayerBtn" class="full" style="margin-top:8px;border:2px solid #3175a7;color:#174c76;font-weight:800">Export Layered PDF (Beta)</button>
+       <div class="muted export-help">Layered PDF contains independent Camera, Camera Coverage, Camera Pole, LiDAR, OmniTrax, Notes and Drawing Key layers. Every saved device category is included regardless of editor visibility. The architectural drawing stays visible. Use Acrobat or Bluebeam to toggle layers; Mac Preview does not expose these controls. The combined Drawing Key always lists all included device types and has its own switchable layer.</div>
       <div class="muted export-help">Teal = initial layout; orange = proposed changes. Viewing areas are illustrative only and not validated engineering coverage.</div>
 
       <div class="minor-label export-label">Save or Resume Editing</div>
@@ -904,6 +907,7 @@ button, input, select, textarea { outline-offset:2px; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="aht-drawing-key-v1.js?v=20261125-legend2"></script>
+<script src="aht-pdf-layers-v1.js?v=20261129-1"></script>
 <script>
 // AHT_CCTV_V3_5_8: AHT-style single scrolling sidebar with sticky jump navigation.
 // Move original DOM nodes, never clone them: all IDs, handlers, JSON and export remain.
@@ -2922,14 +2926,17 @@ $('csvBtn').onclick = () => {
 
 // ---------- export marked-up PDF ----------
 function hexRgb(h, PDFLib) { const n = parseInt(h.slice(1), 16); return PDFLib.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
-$('pdfBtn').onclick = async () => {
+$('pdfBtn').onclick=()=>exportMarkedPdf(false);
+$('pdfLayerBtn').onclick=()=>exportMarkedPdf(true);
+async function exportMarkedPdf(layered=false) {
   if (!pdfBytes || !vp) { status('Choose a plan first.'); return; }
   const missing=unidentifiedChanges(); if(missing.length&&!confirm(missing.length+' change(s) are not yet identified by room / area.\n\nYou can export this layout as a draft, but these changes will not be fully described or grouped in the tracked review.\n\nTo identify them, choose Review Changes > Identify next outstanding change.\n\nExport the draft PDF anyway?'))return;
-  status('Building PDF for all drawing pages…');
+  status(layered?'Building interactive layered PDF…':'Building PDF for all drawing pages…');
   try {
     const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
     const doc = await PDFDocument.load(pdfBytes.slice(0));
     const pages = doc.getPages();
+    const pdfLayers=layered?window.AHTPdfLayers.create(doc,PDFLib):null;
     const font = await doc.embedFont(StandardFonts.HelveticaBold);
     let annotatedPages = 0;
     // Apply user-selected page orientations to the exported COPY, including pages with no markups.
@@ -2943,9 +2950,10 @@ $('pdfBtn').onclick = async () => {
     // AHT_CCTV_MULTIPAGE_EXPORT_V1 — keep original pages and apply each page's OWN markup.
     // Use the matching PDF.js viewport, not the last page displayed in the editor.
     for (let exportPageNum = 1; exportPageNum <= pages.length; exportPageNum++) {
-      const pageMarkersForExport = markers.filter(m => (m.page || 1) === exportPageNum && visibleMarker(m));
+      const pageMarkersForExport = markers.filter(m => (m.page || 1) === exportPageNum && (layered?!(isArrowNote(m)&&m.hidden===true):visibleMarker(m)));
       if (!pageMarkersForExport.length) continue; // untouched pages remain in the output PDF
       const page = pages[exportPageNum - 1];
+      const inLayer=(id,draw)=>pdfLayers?pdfLayers.withLayer(page,id,draw):draw();
       const pdfJsPage = await pdfDoc.getPage(exportPageNum);
       const vp = pdfJsPage.getViewport({ scale: 1, rotation:rotationForPage(pdfJsPage,exportPageNum) });
       const PM = pageMarkersForExport.filter(m => !isAnnotation(m));
@@ -2978,28 +2986,35 @@ $('pdfBtn').onclick = async () => {
     // Draw large LiDAR coverage beneath ALL camera icons and security markups.
     PM.filter(isLidar360).forEach(m=>{
       ensureLidar360(m);
-      const drawFill = showLidar360Fills() && m.fillEnabled && lidar360FillAlpha(m) > 0;
-      const drawOutline = showLidar360Outlines() && m.showOutline !== false;
+      const drawFill = (layered||showLidar360Fills()) && m.fillEnabled && lidar360FillAlpha(m) > 0;
+      const drawOutline = (layered||showLidar360Outlines()) && m.showOutline !== false;
       if (!drawFill && !drawOutline) return; // keep symbol, skip hidden coverage entirely
       const col=hexRgb(m.circleColor,PDFLib);
-      polygon(lidar360Poly(m,vp),drawFill?col:null,drawFill?lidar360FillAlpha(m):0,drawOutline?col:null,1,lidar360Width(m),[3,6]);
+      inLayer('lidar',()=>polygon(lidar360Poly(m,vp),drawFill?col:null,drawFill?lidar360FillAlpha(m):0,drawOutline?col:null,1,lidar360Width(m),[3,6]));
     });
     // CCTV viewing areas are useful for review. Draw beneath device icons if requested.
-    if(showCameraCones() && $('pdfViewChk').checked) PM.forEach(m=>{
+    if(layered||(showCameraCones()&&$('pdfViewChk').checked)) PM.forEach(m=>{
       const dev=DEV[m.type];
       if(!m.showRange||!dev?.preview)return;
       const spec=previewSpec(dev,m), paint=pStyle(dev,m);
       const styled=cameraAreaPaint(paint);
+      inLayer('coverage',()=>{
       if(m.extraOn===true){const ex=cameraExtensionStyle(m,styled);polygon(previewPoly(m,extraPreviewSpec(spec,m)),hexRgb(ex.color,PDFLib),ex.fillOpacity,cameraOutlinesOn()?hexRgb(ex.color,PDFLib):null,cameraOutlinesOn()?ex.strokeOpacity:0,1.5,ex.dash?[2,5]:undefined);}
       polygon(previewPoly(m,spec),hexRgb(styled.fill,PDFLib),styled.fillOpacity,cameraOutlinesOn()?hexRgb(styled.stroke,PDFLib):null,styled.strokeOpacity,Math.max(1.2,iconBase()*0.08));
+      });
     });
     const white = rgb(1, 1, 1), black = rgb(0.1, 0.1, 0.1);
     const wPdf = (t, f) => font.widthOfTextAtSize(t, f);
-    areas.forEach(m => { const r = areaRect(m), col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(); const rp = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
-      polygon(rp, col, m.shade == null ? 0.12 : m.shade, null, 0, 0); polygon(rp, null, 0, col, 1, sw, [sw * 4, sw * 3]); });
+    areas.forEach(m => inLayer('notes',()=>{ const r = areaRect(m), col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(); const rp = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
+      polygon(rp, col, m.shade == null ? 0.12 : m.shade, null, 0, 0); polygon(rp, null, 0, col, 1, sw, [sw * 4, sw * 3]); }));
     PM.forEach(m => {
       const dev = DEV[m.type]; if (!dev) return; const c = hexRgb(dev.color, PDFLib);
       const dm = d0 * (m.size || 1);
+      const group=dev.kind==='pole'?null:dev.kind==='route'?'omni':
+        (dev.kind==='lidar'||dev.kind==='lidar360')?'lidar':
+        (dev.kind==='relocate'||m.type==='addmark'||m.type==='rmmark'||m.type==='remove')?'notes':'cameras';
+      if(pdfLayers&&group)pdfLayers.begin(page,group);
+      try {
       if (dev.kind === 'relocate') {
         const pts=relocVisiblePoints(m,dm), col=hexRgb(/^#[0-9a-fA-F]{6}$/.test(m.arrowColor||'')?m.arrowColor:DEV.relocate.color,PDFLib);
         const {stroke:sw,radius:r,head}=moveArrowGeometry(dm);
@@ -3033,11 +3048,11 @@ $('pdfBtn').onclick = async () => {
       } else if (dev.kind === 'lidar360') {
         drawIconPdf(actualDev(dev,m),m.x,m.y,dm,polygon,text,hexRgb,PDFLib);
       } else if (dev.kind === 'pole') {
-        ensurePole(m);drawIconPdf(DEV.pole3,m.x,m.y,dm,polygon,text,hexRgb,PDFLib);
+        ensurePole(m);inLayer('poles',()=>drawIconPdf(DEV.pole3,m.x,m.y,dm,polygon,text,hexRgb,PDFLib));
         m.heads.forEach(h=>{
           const a=poleHeadAngle(m,h)*Math.PI/180,pos=poleHeadPosition(m,h,dm),start=conv(m.x,m.y),end=conv(pos.x,pos.y),headDev=poleHeadDev(h),headSize=dm*.52;
-          page.drawLine({start:{x:start[0],y:start[1]},end:{x:end[0],y:end[1]},thickness:Math.max(1.5,dm*.085),color:rgb(.29,.33,.39),lineCap:1});
-          if(h.kind==='lidar'){
+          inLayer(h.kind==='lidar'?'lidar':'cameras',()=>page.drawLine({start:{x:start[0],y:start[1]},end:{x:end[0],y:end[1]},thickness:Math.max(1.5,dm*.085),color:rgb(.29,.33,.39),lineCap:1}));
+          if(h.kind==='lidar'){inLayer('lidar',()=>{
             const heading=poleHeadAimAngle(m,h),r=heading*Math.PI/180,
               p0=lidarArrowStart(pos.x,pos.y,heading,headSize),
               len=Math.max(4,Math.min(80,Number(h.length)||18))*iconBase()*.32,
@@ -3048,38 +3063,41 @@ $('pdfBtn').onclick = async () => {
             drawIconPdf(DEV.lidar,pos.x,pos.y,headSize,polygon,text,hexRgb,PDFLib);
             text('L'+(m.heads.indexOf(h)+1),pos.x+headSize*.34,pos.y-headSize*.42,dm*.28,color,false);
             if(h.tier>1)text('A'+h.tier,pos.x+headSize*.35,pos.y+headSize*.66,dm*.26,rgb(.15,.2,.27),false);
-            return;
+            });return;
           }
-          if(showCameraCones() && $('pdfViewChk').checked&&h.showRange!==false){
+          if((layered||(showCameraCones()&&$('pdfViewChk').checked))&&h.showRange!==false){inLayer('coverage',()=>{
             const sp=headPreviewSpec(m,h,dm),st=headPreviewStyle(m,h);
             const styled=cameraAreaPaint(st);
             if(h.extraOn===true){const ex=cameraExtensionStyle(h,styled),origin={x:pos.x,y:pos.y,rot:poleHeadAimAngle(m,h)};polygon(previewPoly(origin,extraPreviewSpec(sp,h)),hexRgb(ex.color,PDFLib),ex.fillOpacity,cameraOutlinesOn()?hexRgb(ex.color,PDFLib):null,cameraOutlinesOn()?ex.strokeOpacity:0,1.5,ex.dash?[2,5]:undefined);}
-            polygon(previewPoly({x:pos.x,y:pos.y,rot:poleHeadAimAngle(m,h)},sp),hexRgb(styled.fill,PDFLib),styled.fillOpacity,cameraOutlinesOn()?hexRgb(styled.stroke,PDFLib):null,styled.strokeOpacity,1.3);
-          }
+            polygon(previewPoly({x:pos.x,y:pos.y,rot:poleHeadAimAngle(m,h)},sp),hexRgb(styled.fill,PDFLib),styled.fillOpacity,(layered||cameraOutlinesOn())?hexRgb(styled.stroke,PDFLib):null,styled.strokeOpacity,1.3);
+          });}
+          inLayer('cameras',()=>{
           polygon(previewPoly({x:pos.x,y:pos.y},{kind:'circle',angle:360,rpt:headSize*.52}),rgb(1,1,1),1,rgb(.2,.24,.28),1,Math.max(1,dm*.065));
           drawIconPdf(headDev,pos.x,pos.y,headSize,polygon,text,hexRgb,PDFLib);
           if(h.tier>1)text('A'+h.tier,pos.x+headSize*.35,pos.y+headSize*.66,dm*.27,rgb(.15,.2,.27),false);
+          });
         });
         const pl=poleLidar(m);
-        if(pl.enabled){
+        if(pl.enabled){inLayer('lidar',()=>{
           const a=poleLidarAnchor(m),start=lidarArrowStart(a.x,a.y,a.rot,dm*.48),p1=conv(start[0],start[1]),p2=conv(a.x2,a.y2),st=arrowStyle(pl,dm,DEV.lidar.color),color=hexRgb(st.color,PDFLib);
           page.drawLine({start:{x:p1[0],y:p1[1]},end:{x:p2[0],y:p2[1]},thickness:st.width,color,lineCap:1});
           polygon(lidarArrowPts(start[0],start[1],a.x2,a.y2,lidarArrowHeadSize(start[0],start[1],a.x2,a.y2,st.width)),color,1,null,0,0);
           drawIconPdf(DEV.lidar,m.x,m.y,dm*.48,polygon,text,hexRgb,PDFLib);
-        }
+        });}
       } else {
         drawIconPdf(actualDev(dev,m), m.x, m.y, dm, polygon, text, hexRgb, PDFLib);
         // The optional viewing area was already drawn behind this camera.
       }
-      if ($('notesChk').checked && m.note) text(m.note, m.x + dm * 0.7, m.y - dm * 0.7, d0 * 0.55, black, false);
+            } finally {if(pdfLayers&&group)pdfLayers.end(page);}
+      if ($('notesChk').checked && m.note) inLayer('notes',()=>text(m.note,m.x+dm*.7,m.y-dm*.7,d0*.55,black,false));
     });
-    areas.forEach(m => { const col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(), G = callGeom(m, wPdf, vp);
+    areas.forEach(m => inLayer('notes',()=>{ const col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(), G = callGeom(m, wPdf, vp);
       if (G.leader) { const a = conv(G.lx, G.ly), b = conv(G.leader[0], G.leader[1]); page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: Math.max(1, sw * 0.7), color: col }); }
       polygon([[G.bx, G.by], [G.bx + G.w, G.by], [G.bx + G.w, G.by + G.h], [G.bx, G.by + G.h]], rgb(1, 1, 1), 0.95, col, 1, sw * 0.8);
-      G.lines.forEach((t, i) => text(t, G.lx, G.base(i), G.fs, col, true)); });
+      G.lines.forEach((t, i) => text(t, G.lx, G.base(i), G.fs, col, true)); }));
 
     // AHT_ARROW_NOTE_V1: export notes per sheet in the same coordinate space as the source PDF.
-    notes.forEach(m=>{
+    notes.forEach(m=>inLayer('notes',()=>{
       const G=arrowNoteGeom(m,wPdf,vp),col=hexRgb(m.color||ARROW_NOTE_COLOR,PDFLib),txt=hexRgb(m.textColor||m.color||ARROW_NOTE_COLOR,PDFLib),fill=hexRgb(m.fillColor||'#ffffff',PDFLib);
       noteTargets(m).forEach(tip=>{
         const a=arrowNoteGeom(m,wPdf,vp,tip),start=conv(...a.start),end=conv(...a.end);
@@ -3088,15 +3106,15 @@ $('pdfBtn').onclick = async () => {
       });
       polygon([[G.bx,G.by],[G.bx+G.w,G.by],[G.bx+G.w,G.by+G.h],[G.bx,G.by+G.h]],fill,m.fillOpacity==null?.95:Number(m.fillOpacity),col,1,G.stroke*.75);
       G.lines.forEach((line,i)=>{const clean=String(line).replace(/[^\x20-\x7e]/g,'?');text(clean,G.lx,G.base(i),G.fs,txt,true);});
-    });
+    }));
 
-    window.ahtDrawingKey?.drawPdf({pageNumber:exportPageNum,viewport:vp,page,conv,polygon,text,rgb,drawIconPdf,hexRgb,PDFLib});
+    inLayer('key',()=>window.ahtDrawingKey?.drawPdf({pageNumber:exportPageNum,viewport:vp,page,conv,polygon,text,rgb,drawIconPdf,hexRgb,PDFLib}));
     } // end of annotations on each original PDF page
     const out = await doc.save({ useObjectStreams: false });
-    download(baseName() + ' - ' + CFG.fileTag + ' (marked up).pdf', new Blob([out], { type: 'application/pdf' }));
-    status('Exported all ' + pages.length + ' PDF pages (' + annotatedPages + ' page(s) with markups). Original file is untouched.');
+    download(baseName()+' - '+CFG.fileTag+(layered?' (interactive layers)':' (marked up)')+'.pdf',new Blob([out],{type:'application/pdf'}));
+    status((layered?'Layered':'Standard')+' PDF exported: '+pages.length+' pages ('+annotatedPages+' with markups). Original file is untouched.');
   } catch (err) { console.error(err); status('Export failed: ' + err.message); }
-};
+}
 function drawIconPdf(dev, cx, cy, d, polygon, text, hexRgb, PDFLib) {
   const P = iconParts(dev, cx, cy, d);
   P.polys.forEach(p => polygon(p.pts, p.fill ? hexRgb(p.fill, PDFLib) : null, 1, p.stroke ? hexRgb(p.stroke, PDFLib) : null, 1, p.sw));
