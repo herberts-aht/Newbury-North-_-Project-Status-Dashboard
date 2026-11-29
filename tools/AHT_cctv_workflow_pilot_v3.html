@@ -2933,21 +2933,41 @@ function hexRgb(h, PDFLib) { const n = parseInt(h.slice(1), 16); return PDFLib.r
 let layeredPdfAuthorized=false;
 async function refreshPrivateLayeredExport(){
   const btn=$('pdfLayerBtn');
-  btn.hidden=true;btn.disabled=true;btn.style.display='none';
+  btn.hidden=true;btn.disabled=true;btn.style.display='none';btn.onclick=null;
   try{
     const host=window.parent!==window?window.parent:null;
-    const check=host?.AHTLayeredPdfAccess?.check;
-    if(typeof check!=='function')return;
-    const authorized=await check();
-    if(!authorized)return;
-    layeredPdfAuthorized=true;btn.hidden=false;btn.disabled=false;btn.style.display='block';
+    const access=host?.AHTLayeredPdfAccess;
+    if(typeof access?.eligible!=='function'||!access.eligible()||
+       typeof access.check!=='function')return;
+    // This entry point is visible only to the dashboard's signed-in System
+    // Owner. Everyone else (and direct tool URLs) retain standard export.
+    const enable=()=>{
+      layeredPdfAuthorized=true;
+      btn.textContent='Export Layered PDF (Private Beta)';
+      btn.disabled=false;
+      btn.onclick=()=>exportMarkedPdf(true);
+    };
+    btn.hidden=false;btn.style.display='block';
+    btn.textContent='Enable Layered PDF (Private Beta)';
+    btn.disabled=true;
+    if(await access.check({interactive:false})){enable();return;}
+    // Consent or an expired Microsoft session may require a user gesture.
+    btn.disabled=false;
+    btn.onclick=async ()=>{
+      btn.disabled=true;btn.textContent='Checking owner access…';
+      try{
+        if(await access.check({interactive:true})){enable();return;}
+      }catch(error){console.warn('Layered PDF authorization unavailable:',error);}
+      btn.textContent='Enable Layered PDF (Private Beta)';
+      btn.disabled=false;
+      status('Private layered PDF is unavailable until Microsoft owner access is verified. Standard PDF export still works.');
+    };
   }catch(error){
     console.warn('Private layered PDF pilot unavailable:',error?.message||error);
   }
 }
 void refreshPrivateLayeredExport();
 $('pdfBtn').onclick=()=>exportMarkedPdf(false);
-$('pdfLayerBtn').onclick=()=>exportMarkedPdf(true);
 async function exportMarkedPdf(layered=false) {
   if(layered&&!layeredPdfAuthorized){
     status('Layered PDF export is a private System Owner pilot. Open this tool through the signed-in AHT Project Control dashboard.');
