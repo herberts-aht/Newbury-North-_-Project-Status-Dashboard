@@ -14,7 +14,8 @@
     {id:'notes',name:'Notes & Proposed Changes'},
     {id:'key',name:'Drawing Key — Combined'}
   ];
-  const optionalGroup=({doc,PDFLib,definitions=DEFAULT_LAYERS,visibility={}})=>{
+  const optionalGroup=(doc,PDFLib,options={})=>{
+    const {definitions=DEFAULT_LAYERS,visibility={}}=options;
     if(!doc||!PDFLib)throw Error('Layered PDF requires a PDF document and pdf-lib.');
     const {PDFName,PDFString,PDFDict,PDFArray,PDFOperator}=PDFLib;
     if(!PDFName||!PDFString||!PDFDict||!PDFArray||!PDFOperator)
