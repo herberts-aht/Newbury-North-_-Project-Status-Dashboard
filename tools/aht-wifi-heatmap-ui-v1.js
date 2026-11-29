@@ -312,9 +312,6 @@ function applyWork(o){if(!o||!Array.isArray(o.devices)||!Array.isArray(o.walls))
 async function importPoles(source){try{
     if(!pdfDoc){status('Open the same PDF in Wi-Fi before importing CCTV pole locations.');return;}
     const result=C.importCctvPoles(source,pdfName);
-    if(!result.samePdf){const reason=`Import blocked: CCTV JSON is for “${source.pdfName||'unknown PDF'}” but Wi-Fi has “${pdfName}”. Open the matching drawing in both tools.`;
-      $('poleStatus').textContent=reason;status(reason);return;}
-    if(source.pdfHash&&pdfHash&&source.pdfHash!==pdfHash){status('Import blocked: these PDF files have the same name but different content.');$('poleStatus').textContent='Source PDF fingerprint does not match the open drawing.';return;}
     if(source.pageCount&&Number(source.pageCount)!==pdfDoc.numPages){status(`Import blocked: CCTV has ${source.pageCount} pages; this drawing has ${pdfDoc.numPages}.`);return;}
     if(!result.poles.length){status('CCTV work file contains no multi-head camera poles. Standalone cameras are not imported.');return;}
     if(result.poles.some(p=>p.page<1||p.page>pdfDoc.numPages)){status('Import blocked: the CCTV file refers to pages not present in this PDF.');return;}
@@ -322,7 +319,7 @@ async function importPoles(source){try{
     const requested=result.poles.filter(p=>scope==='all'||p.page===pageNum);
     if(!requested.length){const pages=[...new Set(result.poles.map(p=>p.page))].sort((a,b)=>a-b).join(', ');
       status(`No poles on current page ${pageNum}. Source poles are on page(s) ${pages}. Select “All pages” if appropriate.`);return;}
-    if(!source.pdfHash&&!source.clipboard&&!confirm(`This older CCTV JSON has no PDF content fingerprint. It contains ${requested.length} multi-head pole(s) and ${result.ignoredMarkers} other markers, which will not be imported. Verify that “${pdfName}” is the same drawing revision. Continue?`))return;
+
     // CCTV optionally rotates PDF pages while keeping marker coordinates in the
     // rotated viewport. Convert those coordinates into this tool's PDF viewport.
     const converted=[];
@@ -340,11 +337,14 @@ async function importPoles(source){try{
       const r=(Number(pole.rot)||0)*Math.PI/180,[fx,fy]=transform(pole.x+Math.sin(r)*20,pole.y-Math.cos(r)*20);
       converted.push({...pole,x,y,rot:(Math.atan2(fx-x,-(fy-y))*180/Math.PI+360)%360});
     }
+    const mismatch=!result.samePdf||(source.pdfHash&&pdfHash&&source.pdfHash!==pdfHash);
+    const incomplete=!source.pdfHash||!source.pageCount||requested.some(p=>!source.pageDimensions?.[p.page]);
+    if((mismatch||incomplete)&&!confirm('Drawing identity warning.\n\nSource: '+(source.pdfName||'Unknown')+'\nOpen: '+pdfName+'\n\n'+(mismatch?'The filename or PDF content differs. ':'')+(incomplete?'Older source metadata cannot fully verify page geometry. ':'')+'Confirm the same drawing, scale and orientation before importing poles. Continue?'))return;
     remember();converted.forEach(p=>p.id=state.nextId++);
     state.poles=scope==='all'?converted:[...state.poles.filter(p=>p.page!==pageNum),...converted];
     clearSelected();syncSelection();draw();
-    $('poleStatus').textContent=`Imported ${converted.length} multi-head pole(s) from matching PDF · ${result.ignoredMarkers} standalone/other markers excluded · ${scope==='all'?'all pages':'page '+pageNum}.`;
-    status(`Imported ${converted.length} CCTV pole(s) at verified positions. Camera cones hidden. Undo restores the previous poles.`);
+    $('poleStatus').textContent=`Imported ${converted.length} multi-head pole(s) from source PDF · ${result.ignoredMarkers} standalone/other markers excluded · ${scope==='all'?'all pages':'page '+pageNum}.`;
+    status(`Imported ${converted.length} CCTV pole(s) at source positions. Camera cones hidden. Undo restores the previous poles.`);
   }catch(e){status('Pole import failed: '+e.message);}}
 function itemForSelection(){if(!selected)return null;return collectionFor(selected.kind).find(m=>m.id===selected.id&&onPage(m))||null;}
 function deleteSelected(){if(pendingWall){cancelWall();return true;}const items=selectedItems();if(!items.length)return false;remember();
