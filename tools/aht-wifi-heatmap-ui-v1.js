@@ -319,7 +319,7 @@ async function openPdf(file){try{resetSharp();status('Opening '+file.name+'…')
     $('fileLabel').textContent=file.name+' · '+pdfDoc.numPages+' page(s)';$('pageSel').replaceChildren();
     for(let i=1;i<=pdfDoc.numPages;i++){const o=document.createElement('option');o.value=i;o.textContent='Page '+i;$('pageSel').append(o);} $('pageSel').disabled=false;
     let pendingWarning='';if(pendingLoad){
-      try{applyWork(pendingLoad);}catch(e){pendingWarning='Saved work not loaded: '+e.message;}finally{pendingLoad=null;}
+      try{await applyWork(pendingLoad);}catch(e){pendingWarning='Saved work not loaded: '+e.message;}finally{pendingLoad=null;}
     }
     await renderPage();
     if(pendingWarning)status(pendingWarning);
@@ -328,8 +328,8 @@ function download(name,blob){const link=document.createElement('a');link.href=UR
 function workData(){return {tool:'AHT Wi-Fi Heat Map',version:5,pdfName,pdfHash,...drawingIdentity,page:pageNum,scaleInch:state.scaleInch,
   devices:state.devices,walls:state.walls,poles:state.poles,nextId:state.nextId,showCoverage:state.showCoverage,opacity:state.opacity,showWalls:state.showWalls,showPoles:state.showPoles,viewRadio:state.viewRadio,
   drawingKey:window.ahtDrawingKey?.serialize()};}
-function applyWork(o){if(!o||!Array.isArray(o.devices)||!Array.isArray(o.walls))throw Error('Not a Wi-Fi work JSON.');
-  if(pdfDoc&&!AHTDrawingCompatibility.accept(o,{...drawingIdentity,pdfName,pdfHash},[...o.devices,...o.walls,...(Array.isArray(o.poles)?o.poles:[])]))throw Error('Work load cancelled.');
+async function applyWork(o){if(!o||!Array.isArray(o.devices)||!Array.isArray(o.walls))throw Error('Not a Wi-Fi work JSON.');
+  if(pdfDoc&&!await AHTDrawingCompatibility.acceptOwner(o,{...drawingIdentity,pdfName,pdfHash},[...o.devices,...o.walls,...(Array.isArray(o.poles)?o.poles:[])]))throw Error('Work load cancelled.');
   state.devices=JSON.parse(JSON.stringify(o.devices));state.walls=JSON.parse(JSON.stringify(o.walls));state.poles=Array.isArray(o.poles)?JSON.parse(JSON.stringify(o.poles)):[];
   state.nextId=Math.max(Number(o.nextId)||1,1,...[...state.devices,...state.walls,...state.poles].map(m=>(Number(m.id)||0)+1));
   const ids=new Set([...state.devices,...state.walls].map(m=>m.id));state.poles.forEach(p=>{if(!Number.isInteger(p.id)||ids.has(p.id))p.id=state.nextId++;ids.add(p.id);});
@@ -679,7 +679,7 @@ function bind(){
   $('pastePoles').onclick=()=>{try{const raw=localStorage.getItem('aht:wifi:poles:v1');if(!raw){status('No CCTV poles copied yet. Use Copy poles for Wi-Fi in the CCTV tool.');return;}void importPoles(JSON.parse(raw));}catch(e){status('Pole clipboard could not be read: '+e.message);}};
   $('importPoles').onclick=()=>$('cctvFile').click();$('cctvFile').onchange=async e=>{const f=e.target.files?.[0];if(f)try{await importPoles(JSON.parse(await f.text()));}catch(err){status(err.message);}e.target.value='';};
   $('saveBtn').onclick=()=>download((pdfName||'Plan').replace(/\.pdf$/i,'')+' - Wi-Fi Heat Map Work.json',new Blob([JSON.stringify(workData(),null,2)],{type:'application/json'}));
-  $('loadBtn').onclick=()=>$('workFile').click();$('workFile').onchange=async e=>{const f=e.target.files?.[0];if(f)try{const o=JSON.parse(await f.text());if(pdfDoc){applyWork(o);await renderPage();}else{pendingLoad=o;status('Work file ready. Choose its matching PDF drawing.');}}catch(err){status('JSON load failed: '+err.message);}e.target.value='';};
+  $('loadBtn').onclick=()=>$('workFile').click();$('workFile').onchange=async e=>{const f=e.target.files?.[0];if(f)try{const o=JSON.parse(await f.text());if(pdfDoc){await applyWork(o);await renderPage();}else{pendingLoad=o;status('Work file ready. Choose its matching PDF drawing.');}}catch(err){status('JSON load failed: '+err.message);}e.target.value='';};
   $('pdfBtn').onclick=()=>exportPdf();
   $('viewport').addEventListener('contextmenu',openContext,true);
   $('wifiContextMenu').addEventListener('click',e=>{const button=e.target.closest('button[data-action]');if(!button||button.disabled)return;
