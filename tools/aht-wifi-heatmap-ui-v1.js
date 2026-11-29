@@ -141,7 +141,7 @@ async function hashBytes(bytes){if(!window.crypto?.subtle||!bytes?.length)return
 function newAp(x,y){const kind=$('newKind').value,id=state.nextId++;return {id,type:'ap',page:pageNum,x,y,kind,rot:0,iconScale:1,rangeFt:60,radii:C.shapeFor(kind),
   radioMode:'both',editBand:'2.4',zoneRanges:{'2.4':C.zoneRanges({rangeFt:60},'2.4'),'5':C.zoneRanges({rangeFt:60},'5')},
   name:'AP '+id,make:'',model:'',note:'',showCoverage:true};}
-function heatCanvasDraw(ctx,p,pageView){const w=pageView.width,h=pageView.height;ctx.clearRect(0,0,w,h);if(!state.showCoverage)return;
+function heatCanvasDraw(ctx,p,pageView,force=false){const w=pageView.width,h=pageView.height;ctx.clearRect(0,0,w,h);if(!force&&!state.showCoverage)return;
   const ppf=pointsPerFoot(),walls=state.walls.filter(m=>(m.page||1)===p);
   state.devices.filter(m=>(m.page||1)===p&&m.showCoverage!==false).forEach(ap=>{
     const shapes=C.coverageContours(ap,ppf,walls,state.viewRadio,BOUNDARY_STEPS);
@@ -648,7 +648,7 @@ function bind(){
   $('importPoles').onclick=()=>$('cctvFile').click();$('cctvFile').onchange=async e=>{const f=e.target.files?.[0];if(f)try{await importPoles(JSON.parse(await f.text()));}catch(err){status(err.message);}e.target.value='';};
   $('saveBtn').onclick=()=>download((pdfName||'Plan').replace(/\.pdf$/i,'')+' - Wi-Fi Heat Map Work.json',new Blob([JSON.stringify(workData(),null,2)],{type:'application/json'}));
   $('loadBtn').onclick=()=>$('workFile').click();$('workFile').onchange=async e=>{const f=e.target.files?.[0];if(f)try{const o=JSON.parse(await f.text());if(pdfDoc){applyWork(o);await renderPage();}else{pendingLoad=o;status('Work file ready. Choose its matching PDF drawing.');}}catch(err){status('JSON load failed: '+err.message);}e.target.value='';};
-  $('pdfBtn').onclick=exportPdf;
+  $('pdfBtn').onclick=()=>exportPdf();
   $('viewport').addEventListener('contextmenu',openContext,true);
   $('wifiContextMenu').addEventListener('click',e=>{const button=e.target.closest('button[data-action]');if(!button||button.disabled)return;
     const action=button.dataset.action,at=contextPoint;closeContext();
@@ -676,11 +676,37 @@ function bind(){
   });
   updateUndo();updateMode();status('Ready · Pilot v0.6.3');
 }
-async function exportPdf(){if(!pdfBytes||!pdfDoc){status('Open a PDF drawing first.');return;}
+const wifiLayers=[
+{id:'aps',name:'Wi-Fi Access Points'},{id:'coverage',name:'Wi-Fi Signal Coverage'},
+{id:'obstructions',name:'Obstruction Outlines'},{id:'obstruction_labels',name:'Obstruction Labels'},
+{id:'poles',name:'CCTV Poles & Mounts'},{id:'labels',name:'AP Labels'},{id:'key',name:'Drawing Key - Combined'}];
+async function wifiOwner(interactive=false){
+  try{const access=window.parent!==window?window.parent.AHTLayeredPdfAccess:null;
+    return !!(access?.eligible?.()&&await access.check({interactive}));
+  }catch(_){return false;}
+}
+async function setupWifiLayeredExport(){
+  const btn=$('wifiLayerBtn');
+  try{if(window.parent===window||!window.parent.AHTLayeredPdfAccess?.eligible?.())return;}catch(_){return;}
+  btn.hidden=false;btn.style.display='block';
+  btn.onclick=async()=>{
+    if(!pdfBytes||!pdfDoc){status('Open a PDF drawing first.');return;}
+    if(!await wifiOwner(false)&&!await wifiOwner(true)){status('System Owner verification required.');return;}
+    try{window.AHTLayerExportSetup.open({definitions:wifiLayers,storageKey:'aht:wifi:layered-pdf-setup:v1',
+      customPresets:[{id:'all',label:'Everything On'},{id:'simple',label:'Client Simplified',apply:rows=>rows.map(x=>({...x,include:['aps','coverage','labels','key'].includes(x.id),visible:true}))},{id:'no_heat',label:'Start Without Coverage',apply:rows=>rows.map(x=>({...x,include:true,visible:x.id!=='coverage'}))},{id:'reset',label:'Reset Defaults'}],
+      help:'Global drawing visibility does not control layered exports. Individual AP coverage and obstruction display settings still apply. The combined key follows the editor visibility settings.',
+      onExport:settings=>exportPdf(settings)});
+    }catch(e){status('Layer setup failed: '+e.message);}
+  };
+}
+async function exportPdf(layerSettings=null){
+  if(layerSettings&&!await wifiOwner(false)){status('System Owner verification required.');return false;}if(!pdfBytes||!pdfDoc){status('Open a PDF drawing first.');return;}
   if(!window.PDFLib){status('PDF exporter is unavailable.');return;}
   const btn=$('pdfBtn');btn.disabled=true;status('Exporting all pages with Wi-Fi heat maps…');
   try{
     const {PDFDocument,StandardFonts,rgb,degrees}=window.PDFLib,doc=await PDFDocument.load(pdfBytes.slice());
+    const layers=layerSettings?window.AHTPdfLayers.create(doc,window.PDFLib,layerSettings):null;
+    const inLayer=(page,id,draw)=>!layers?draw():layers.refs.has(id)?layers.withLayer(page,id,draw):undefined;
     const font=await doc.embedFont(StandardFonts.HelveticaBold),plainFont=await doc.embedFont(StandardFonts.Helvetica),pages=doc.getPages(),ppf=pointsPerFoot();
     for(let p=1;p<=pages.length;p++){
       const aps=state.devices.filter(m=>(m.page||1)===p),walls=state.walls.filter(m=>(m.page||1)===p),poles=state.poles.filter(m=>(m.page||1)===p);
@@ -690,21 +716,21 @@ async function exportPdf(){if(!pdfBytes||!pdfDoc){status('Open a PDF drawing fir
       const angle=Math.atan2(bottomRight[1]-bottomLeft[1],bottomRight[0]-bottomLeft[0]);
       const imgWidth=Math.hypot(bottomRight[0]-bottomLeft[0],bottomRight[1]-bottomLeft[1]);
       const imgHeight=Math.hypot(topLeft[0]-bottomLeft[0],topLeft[1]-bottomLeft[1]);
-      if(aps.length&&state.showCoverage){const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-        heatCanvasDraw(canvas.getContext('2d'),p,viewport);const image=await doc.embedPng(canvas.toDataURL('image/png'));
-        page.drawImage(image,{x:bottomLeft[0],y:bottomLeft[1],width:imgWidth,height:imgHeight,rotate:degrees(angle*180/Math.PI)});
+      if(aps.length&&(layers?layers.refs.has('coverage'):state.showCoverage)){const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+        heatCanvasDraw(canvas.getContext('2d'),p,viewport,!!layers);const image=await doc.embedPng(canvas.toDataURL('image/png'));
+        inLayer(page,'coverage',()=>page.drawImage(image,{x:bottomLeft[0],y:bottomLeft[1],width:imgWidth,height:imgHeight,rotate:degrees(angle*180/Math.PI)}));
       }
       const ink=rgb(.09,.29,.45),asci=s=>String(s||'').replace(/[^\x20-\x7e]/g,'?');
       const label=(s,x,y,size=9)=>{const a=conv(x,y);page.drawText(asci(s),{x:a[0],y:a[1],font,size,color:ink,rotate:degrees(angle*180/Math.PI)});};
-      if(state.showWalls)walls.forEach(w=>{
+      if(layers||state.showWalls)walls.forEach(w=>{
         const hex=obstructionColor(w).slice(1),paint=rgb(parseInt(hex.slice(0,2),16)/255,parseInt(hex.slice(2,4),16)/255,parseInt(hex.slice(4,6),16)/255);
         const opacity=obstructionOpacity(w),points=C.obstructionOutline(w);
-        if(w.show!==false&&points.length>=2){const closed=(w.shape||'line')!=='line'&&w.shape!=='polyline';
+        if(w.show!==false&&points.length>=2)inLayer(page,'obstructions',()=>{const closed=(w.shape||'line')!=='line'&&w.shape!=='polyline';
           for(let i=0;i<(closed?points.length:points.length-1);i++){
             const a=conv(...points[i]),b=conv(...points[(i+1)%points.length]);
             page.drawLine({start:{x:a[0],y:a[1]},end:{x:b[0],y:b[1]},thickness:2,color:paint,opacity,dashArray:[7,4]});
-          }}
-        if(w.showLabel===true&&w.labelText){const L=obstructionLabelPosition(w),labelText=asci(w.labelText).slice(0,120);
+          }});
+        if(w.showLabel===true&&w.labelText)inLayer(page,'obstruction_labels',()=>{const L=obstructionLabelPosition(w),labelText=asci(w.labelText).slice(0,120);
           const {size,width,height}=obstructionLabelMetrics(w);
           const a=conv(...L.anchor),b=conv(L.x,L.y),bottomLeftLabel=conv(L.x-width/2,L.y+height/2);
           page.drawLine({start:{x:a[0],y:a[1]},end:{x:b[0],y:b[1]},thickness:1.1,color:paint,opacity});
@@ -712,12 +738,12 @@ async function exportPdf(){if(!pdfBytes||!pdfDoc){status('Open a PDF drawing fir
             color:rgb(1,1,1),opacity:.92,borderColor:paint,borderOpacity:opacity,borderWidth:1});
           const labelPoint=conv(L.x-width/2+7,L.y+size*.34);
           page.drawText(labelText,{x:labelPoint[0],y:labelPoint[1],font,size,color:paint,opacity,rotate:degrees(angle*180/Math.PI)});
-        }
+        });
       });
-      if(state.showPoles)poles.forEach(pole=>{const origin=conv(pole.x,pole.y);page.drawCircle({x:origin[0],y:origin[1],size:7,color:rgb(.78,.84,.88),borderColor:ink,borderWidth:1.4});
-        C.poleHeads(pole,17*(pole.size||1)).forEach(h=>{const end=conv(h.x,h.y);page.drawLine({start:{x:origin[0],y:origin[1]},end:{x:end[0],y:end[1]},thickness:2,color:ink});page.drawCircle({x:end[0],y:end[1],size:3.6,color:rgb(.24,.34,.49)});});});
-      aps.forEach(ap=>{const a=conv(ap.x,ap.y),size=apIconScale(ap);page.drawCircle({x:a[0],y:a[1],size:7*size,color:rgb(.91,.97,1),borderColor:rgb(.1,.38,.61),borderWidth:2*size});
-        page.drawCircle({x:a[0],y:a[1],size:2*size,color:rgb(.1,.38,.61)});label(ap.name||'AP',ap.x+13*size,ap.y-9*size,9);});
+      if(layers||state.showPoles)poles.forEach(pole=>inLayer(page,'poles',()=>{const origin=conv(pole.x,pole.y);page.drawCircle({x:origin[0],y:origin[1],size:7,color:rgb(.78,.84,.88),borderColor:ink,borderWidth:1.4});
+        C.poleHeads(pole,17*(pole.size||1)).forEach(h=>{const end=conv(h.x,h.y);page.drawLine({start:{x:origin[0],y:origin[1]},end:{x:end[0],y:end[1]},thickness:2,color:ink});page.drawCircle({x:end[0],y:end[1],size:3.6,color:rgb(.24,.34,.49)});});}));
+      aps.forEach(ap=>{const a=conv(ap.x,ap.y),size=apIconScale(ap);inLayer(page,'aps',()=>{page.drawCircle({x:a[0],y:a[1],size:7*size,color:rgb(.91,.97,1),borderColor:rgb(.1,.38,.61),borderWidth:2*size});
+        page.drawCircle({x:a[0],y:a[1],size:2*size,color:rgb(.1,.38,.61)});});inLayer(page,'labels',()=>label(ap.name||'AP',ap.x+13*size,ap.y-9*size,9));});
       label('PRELIMINARY WIFI COVERAGE - ILLUSTRATIVE ONLY',24,24,9);
       if(window.ahtDrawingKey){
         const rotation=degrees(angle*180/Math.PI);
@@ -756,11 +782,11 @@ async function exportPdf(){if(!pdfBytes||!pdfDoc){status('Open a PDF drawing fir
               page.drawLine({start:{x:a[0],y:a[1]},end:{x:b[0],y:b[1]},thickness:Math.max(1.2,size*.10),color});}
           }
         };
-        window.ahtDrawingKey.drawPdf({pageNumber:p,viewport,polygon,text:keyText,rgb,conv,page,drawIconPdf,hexRgb,PDFLib:window.PDFLib});
+        inLayer(page,'key',()=>window.ahtDrawingKey.drawPdf({pageNumber:p,viewport,polygon,text:keyText,rgb,conv,page,drawIconPdf,hexRgb,PDFLib:window.PDFLib}));
       }
     }
-    const out=await doc.save({ useObjectStreams: false });download(pdfName.replace(/\.pdf$/i,'')+' - Wi-Fi Heat Map.pdf',new Blob([out],{type:'application/pdf'}));status('Exported '+pages.length+' PDF pages. Original drawing unchanged.');
+    const out=await doc.save({ useObjectStreams: false });download(pdfName.replace(/\.pdf$/i,'')+' - Wi-Fi Heat Map'+(layers?' (interactive layers)':'')+'.pdf',new Blob([out],{type:'application/pdf'}));status('Exported '+pages.length+' PDF pages. Original drawing unchanged.');return true;
   }catch(e){console.error(e);status('PDF export failed: '+e.message);}finally{btn.disabled=false;}
 }
-bind();setupWifiDrawingKey();
+bind();setupWifiDrawingKey();void setupWifiLayeredExport();
 })();
