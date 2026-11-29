@@ -2961,7 +2961,7 @@ async function exportMarkedPdf(layered=false) {
     const doc = await PDFDocument.load(pdfBytes.slice(0));
     const pages = doc.getPages();
     const pdfLayers=layered?window.AHTPdfLayers.create(doc,PDFLib,{
-      visibility:{coverageBorders:cameraOutlinesOn(),lidarOutlines:showLidar360Outlines()}
+      visibility:{coverage_borders:cameraOutlinesOn(),lidar_outlines:showLidar360Outlines()}
     }):null;
     const font = await doc.embedFont(StandardFonts.HelveticaBold);
     let annotatedPages = 0;
@@ -3011,7 +3011,7 @@ async function exportMarkedPdf(layered=false) {
         return;
       }
       if(fill&&fillAlpha>0)inLayer('coverage',()=>polygon(pts,fill,fillAlpha,null,0,0));
-      if(stroke)inLayer('coverageBorders',()=>polygon(pts,null,0,stroke,strokeAlpha,width,dash));
+      if(stroke)inLayer('coverage_borders',()=>polygon(pts,null,0,stroke,strokeAlpha,width,dash));
     };
     const text = (str, vx, vy, size, color, center) => {
       const w = font.widthOfTextAtSize(str, size);
@@ -3030,7 +3030,7 @@ async function exportMarkedPdf(layered=false) {
       const shape=lidar360Poly(m,vp);
       if(layered){
         if(drawFill)inLayer('lidar',()=>polygon(shape,col,lidar360FillAlpha(m),null,0,0));
-        if(drawOutline)inLayer('lidarOutlines',()=>polygon(shape,null,0,col,1,lidar360Width(m),[3,6]));
+        if(drawOutline)inLayer('lidar_outlines',()=>polygon(shape,null,0,col,1,lidar360Width(m),[3,6]));
       }else inLayer('lidar',()=>polygon(shape,drawFill?col:null,
         drawFill?lidar360FillAlpha(m):0,drawOutline?col:null,1,lidar360Width(m),[3,6]));
     });
