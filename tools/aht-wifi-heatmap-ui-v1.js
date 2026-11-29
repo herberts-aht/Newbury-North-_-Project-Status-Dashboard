@@ -47,7 +47,7 @@ function setSelected(kind,id,additive=false,toggle=false){const key=selectionKey
   else{const tail=[...selectedKeys].at(-1);const [otherKind,otherId]=tail?tail.split(':'):[];selected=tail?{kind:otherKind,id:Number(otherId)}:null;}
   syncSelection();drawOverlay();
 }
-const apIconScale=ap=>clamp(Number(ap?.iconScale)||1,.5,2.5);
+const apIconScale=ap=>clamp(Number(ap?.iconScale)||1,.05,2.5);
 function snapshot(){return JSON.stringify({devices:state.devices,walls:state.walls,poles:state.poles,nextId:state.nextId});}
 function restoreSnapshot(s){const o=JSON.parse(s);Object.assign(state,o);clearSelected();pendingWall=null;drag=null;updateMode();syncSelection();draw();}
 function remember(){undo.push(snapshot());if(undo.length>50)undo.shift();redo.length=0;updateUndo();}
@@ -249,8 +249,8 @@ function drawOverlay(){if(!vp)return;const root=$('overlay');root.replaceChildre
       for(let i=0;i<C.COUNT;i++){const p=edge[i*BOUNDARY_STEPS],hPos=visibleHandle(ap,p),h=circle(g,hPos[0],hPos[1],Math.max(3.5,6/zoom),'#ffe34b','#77540c',Math.max(1,1.3/zoom));
         h.setAttribute('data-handle',i);h.style.cursor='crosshair';title(h,'Drag to reshape this direction');}
     }
-    circle(g,ap.x,ap.y,Math.max((active?11:9)*size,7/zoom),'#eaf6fd',active?'#f2a91b':'#1b6698',(active?3:2)*size);
-    circle(g,ap.x,ap.y,Math.max(3*size,2/zoom),'#1a6598','none',0);
+    circle(g,ap.x,ap.y,(active?11:9)*size,'#eaf6fd',active?'#f2a91b':'#1b6698',(active?3:2)*size);
+    circle(g,ap.x,ap.y,3*size,'#1a6598','none',0);
     circle(g,ap.x,ap.y,Math.max(12*size,12/zoom),'transparent','none',0);
     for(const r of [5,7])el('path',{d:`M ${ap.x-r*size} ${ap.y-2*size} Q ${ap.x} ${ap.y-r*1.65*size} ${ap.x+r*size} ${ap.y-2*size}`,
       fill:'none',stroke:'#1a6598','stroke-width':1.15*size,'pointer-events':'none'},g);
@@ -621,7 +621,7 @@ function bind(){
     input.addEventListener('change',()=>{started=false;});};
   edit('apName',(a,t)=>{a.name=t.value;drawOverlay();});edit('apMake',(a,t)=>a.make=t.value);edit('apModel',(a,t)=>a.model=t.value);edit('apNote',(a,t)=>a.note=t.value);
   edit('apKind',(a,t)=>{a.kind=t.value;a.radii=C.shapeFor(a.kind);});
-  slider('apIconScale',(a,t)=>{a.iconScale=clamp(Number(t.value)/100,.5,2.5);$('apIconScaleValue').textContent=Math.round(a.iconScale*100);});
+  slider('apIconScale',(a,t)=>{a.iconScale=clamp(Number(t.value)/100,.05,2.5);$('apIconScaleValue').textContent=Math.round(a.iconScale*100);});
   $('applyIconScaleToKind').onclick=()=>{const a=selectedAp();if(!a||selectedItems().length!==1)return;
     const matches=state.devices.filter(d=>d.kind===a.kind),size=apIconScale(a);
     if(!matches.length)return;remember();matches.forEach(d=>{d.iconScale=size;});draw();
