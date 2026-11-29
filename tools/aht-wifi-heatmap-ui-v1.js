@@ -327,7 +327,7 @@ async function openPdf(file){try{resetSharp();status('Opening '+file.name+'…')
     await renderPage();
     if(pendingWarning)status(pendingWarning);
   }catch(e){console.error(e);status('Could not open PDF: '+e.message);}}
-function download(name,blob){const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=name;document.body.append(link);link.click();setTimeout(()=>{URL.revokeObjectURL(link.href);link.remove();},1500);}
+function download(name,blob){if(window.AHTNamedExport?.capture(name,blob))return;const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=name;document.body.append(link);link.click();setTimeout(()=>{URL.revokeObjectURL(link.href);link.remove();},1500);}
 function workData(){return {tool:'AHT Wi-Fi Heat Map',version:5,pdfName,pdfHash,...drawingIdentity,page:pageNum,scaleInch:state.scaleInch,
   devices:state.devices,walls:state.walls,poles:state.poles,nextId:state.nextId,showCoverage:state.showCoverage,opacity:state.opacity,showWalls:state.showWalls,showPoles:state.showPoles,viewRadio:state.viewRadio,
   drawingKey:window.ahtDrawingKey?.serialize()};}
