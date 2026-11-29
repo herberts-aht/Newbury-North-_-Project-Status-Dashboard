@@ -2870,6 +2870,7 @@ $('viewport').addEventListener('pointercancel',()=>{
 });
 
 // ---------- save / load ----------
+window.AHTSourceDrawing=()=>pdfBytes&&pdfDoc?{name:pdfName,blob:new Blob([pdfBytes],{type:'application/pdf'})}:null;
 function download(name, blob) { if(window.AHTNamedExport?.capture(name,blob))return; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 const baseName = () => (pdfName || 'plan').replace(/\.pdf$/i, '');
 $('saveBtn').onclick = () => { download(baseName() + ' - ' + CFG.fileTag + ' work.json', new Blob([JSON.stringify({ tool: CFG.fileTag, version: 7, pdfName, ...drawingIdentity, page: pageNum, layoutMode, inchesPerFt, calPtsPerFt: calibratedPtsPerFt, pageRotations, drawingKey:window.ahtDrawingKey?.serialize(), showLengths: $('lenChk').checked, cameraAppearance:{outlines:cameraOutlinesOn(),fillStrength:Number($('cameraFillStrength').value)}, coverageVisibility:{cameraCones:showCameraCones(),lidar360Fills:showLidar360Fills(),lidar360Outlines:showLidar360Outlines()}, drawingLayers:{...layerVisibility}, markers }, null, 1)], { type: 'application/json' })); status('Saved work JSON. '+(unidentifiedChanges().length?unidentifiedChanges().length+' change(s) still need identification for tracked review.':'All placed changes are identified.')); };
@@ -3267,6 +3268,6 @@ window.ahtDrawingKey = AHTDrawingKey.create({
 <script src="aht-drawing-details-v1.js?v=20261123-box1"></script>
 <script src="aht-drawing-copy-paste-v1.js?v=20261106-2"></script>
 <script src="aht-cctv-wifi-bridge-v1.js?v=20261122-b"></script>
-<script src="aht-drawing-export-ui-v1.js?v=20261129-namedstyle1"></script>
+<script src="aht-drawing-export-ui-v1.js?v=20261129-revision1"></script>
 </body>
 </html>

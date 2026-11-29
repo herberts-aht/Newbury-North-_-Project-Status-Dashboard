@@ -1738,6 +1738,7 @@ $('viewport').addEventListener('pointercancel',()=>{
 });
 
 // ---------- save / load ----------
+window.AHTSourceDrawing=()=>pdfBytes&&pdfDoc?{name:pdfName,blob:new Blob([pdfBytes],{type:'application/pdf'})}:null;
 function download(name, blob) { if(window.AHTNamedExport?.capture(name,blob))return; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 const baseName = () => (pdfName || 'plan').replace(/\.pdf$/i, '');
 $('saveBtn').onclick = () => { download(baseName() + ' - ' + CFG.fileTag + ' work.json', new Blob([JSON.stringify({ tool: CFG.fileTag, version: 1, pdfName, ...drawingIdentity, page: pageNum, inchesPerFt, calPtsPerFt: calibratedPtsPerFt, pageRotations, ahtLayers: ahtLayerVisibility, drawingKey:window.ahtDrawingKey?.serialize(), markers }, null, 1)], { type: 'application/json' })); status('Saved. Reload this file later with “Load work…”.'); };
@@ -2061,6 +2062,6 @@ window.ahtDrawingKey = AHTDrawingKey.create({
 </script>
 <script src="aht-drawing-details-v1.js?v=20261123-box1"></script>
 <script src="aht-drawing-copy-paste-v1.js?v=20261106-2"></script>
-<script src="aht-drawing-export-ui-v1.js?v=20261129-namedstyle1"></script>
+<script src="aht-drawing-export-ui-v1.js?v=20261129-revision1"></script>
 </body>
 </html>

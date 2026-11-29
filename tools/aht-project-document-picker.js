@@ -16,6 +16,7 @@
   const LIMIT_DISCOVERY_PAGES = 12;
   const MAX_FILE_BYTES = 100 * 1024 * 1024; // avoid a surprise browser memory spike
   const ui = {};
+  let saveRequest=null,writing=false;
   const session = {
     editor: null, selection: null, project: null, location: null,
     site: null, drive: null, root: null, crumbs: [],
@@ -131,6 +132,8 @@
     ui.search.disabled = value;
     ui.searchButton.disabled = value;
     ui.refresh.disabled = value;
+    if(ui.saveFolder)ui.saveFolder.disabled=value||!saveRequest||!session.root||!session.crumbs.length;
+    if(ui.close)ui.close.disabled=writing;
   }
   function buildUI() {
     if (ui.layer) return;
@@ -145,11 +148,11 @@
     const head = el('div','aht-doc-head');
     const headline = el('div');
     const heading = el('h2',null,'Open a SharePoint Drawing');
-    heading.id = 'ahtDocHeading';
-    headline.append(heading, el('p','aht-doc-sub','Choose an assigned project, then browse its PDFs.'));
+    heading.id = 'ahtDocHeading'; ui.heading=heading;
+    ui.subtitle=el('p','aht-doc-sub','Choose an assigned project, then browse its PDFs.');headline.append(heading,ui.subtitle);
     ui.close = el('button','aht-doc-close','✕ Close');
     ui.close.type = 'button';
-    ui.close.addEventListener('click', close);
+    ui.close.addEventListener('click', () => close());
     head.append(headline,ui.close);
     const body = el('div','aht-doc-body');
     const label = el('label','aht-doc-label','Authorized project');
@@ -179,20 +182,27 @@
     ui.refresh = el('button',null,'Show current folder');
     ui.refresh.type='button';
     ui.refresh.addEventListener('click', () => loadCurrentFolder());
-    actions.append(ui.searchButton,ui.refresh);
+    actions.append(ui.searchButton,ui.refresh);ui.searchLabel=searchLabel;ui.actions=actions;
     ui.status = el('div','aht-doc-status');
     ui.status.setAttribute('role','status');
     ui.status.setAttribute('aria-live','polite');
     body.append(label,ui.project,ui.context,ui.crumbs,ui.list,searchLabel,ui.search,actions,ui.status);
     const foot = el('div','aht-doc-foot');
-    foot.append(el('span',null,'Read-only original • Markups export from the editor'),
-      el('span',null,'Your Microsoft SharePoint permissions still apply'));
+    ui.footNote=el('span',null,'Read-only original • Markups export from the editor');
+    ui.saveControls=el('div');ui.saveControls.style.cssText='display:none;flex-direction:column;gap:8px;margin-top:12px';
+    ui.saveSummary=el('div','aht-doc-context');ui.remember=el('input');ui.remember.type='checkbox';ui.remember.checked=true;
+    const rememberLabel=el('label','aht-doc-label');rememberLabel.append(ui.remember,document.createTextNode(' Remember this destination for this project and tool'));
+    ui.saveFolder=el('button',null,'Save revision in this folder');ui.saveFolder.type='button';ui.saveFolder.style.cssText='background:#1c6399;color:white;border:1px solid #1c6399;border-radius:7px;padding:10px 14px;font-weight:700';ui.saveFolder.onclick=saveRevision;
+    ui.saveControls.append(ui.saveSummary,rememberLabel,ui.saveFolder);body.append(ui.saveControls);
+    foot.append(ui.footNote,el('span',null,'Your Microsoft SharePoint permissions still apply'));
     dialog.append(head,body,foot);
     ui.layer.appendChild(dialog);
     ui.layer.addEventListener('mousedown', event => { if (event.target === ui.layer) close(); });
     document.body.appendChild(ui.layer);
   }
-  function close() {
+  function close(result=null) {
+    if(writing)return;
+    const request=saveRequest;saveRequest=null;
     session.generation++;
     session.editor = null;
     session.project = null;
@@ -202,6 +212,7 @@
     ui.layer.hidden = true;
     document.removeEventListener('keydown', onKeyDown);
     busy(false);
+    if(request)request.resolve(result);
   }
   function onKeyDown(event) { if (event.key === 'Escape') { event.preventDefault(); close(); } }
   function renderCrumbs() {
@@ -265,9 +276,9 @@
   }
   function renderItems(items, isSearch, counts) {
     ui.list.replaceChildren();
-    const visible = items.filter(item => item.folder || (item.file && /\.pdf$/i.test(clean(item.name))));
+    const visible = items.filter(item => item.folder || (!saveRequest && item.file && /\.pdf$/i.test(clean(item.name))));
     visible.sort((a,b) => Number(Boolean(b.folder))-Number(Boolean(a.folder)) || clean(a.name).localeCompare(clean(b.name)));
-    if (!visible.length) { messageRow(isSearch ? 'No matching PDFs found.' : 'No PDF files or subfolders here.'); return; }
+    if (!visible.length) { messageRow(saveRequest?'No subfolders. You can save in this folder.':isSearch ? 'No matching PDFs found.' : 'No PDF files or subfolders here.'); return; }
     for (const item of visible) {
       const entry = el('button','aht-doc-item'); entry.type = 'button';
       const folder = Boolean(item.folder);
@@ -302,7 +313,8 @@
       const items=await children(current.id);
       if (token!==session.generation) return;
       renderItems(items,false);
-      showStatus(`${items.filter(x=>x.folder).length} subfolders · ${items.filter(x=>x.file&&/\.pdf$/i.test(clean(x.name))).length} PDFs in this folder.`);
+      showStatus(saveRequest?`${items.filter(x=>x.folder).length} subfolders · Choose this folder or navigate deeper.`:`${items.filter(x=>x.folder).length} subfolders · ${items.filter(x=>x.file&&/\.pdf$/i.test(clean(x.name))).length} PDFs in this folder.`);
+      if(saveRequest)text(ui.saveSummary,'Destination: '+session.crumbs.map(x=>x.name).join(' / ')+' / '+saveRequest.stem);
     } catch(error) {
       if (token===session.generation) { messageRow('This folder could not be opened.'); showStatus(error.message||error,true); }
     } finally { if (token===session.generation) { busy(false); renderCrumbs(); } }
@@ -420,6 +432,7 @@
       session.root=root;
       text(ui.context,`${where.office} office · ${where.library} library · ${root.name}${where.folder || where.folderId ? ' (verified)' : ' (auto-matched)'}`);
       session.crumbs=[{id:root.id,name:root.name}];
+      if(saveRequest)await restoreDestination(token);
       await loadCurrentFolder();
     } catch(error) {
       if (token===session.generation) { messageRow('Unable to open this project.'); showStatus(error.message||error,true); }
@@ -518,13 +531,18 @@
       if(token===session.generation) showStatus(error.message||error,true);
     } finally { if(token===session.generation) busy(false); }
   }
-  async function openForEditor(win) {
-    if(!hasEditorAccess()) { window.alert('SharePoint PDFs are available to authorized Editors and Administrators only.'); return; }
+  async function openForEditor(win,request=null) {
+    if(!hasEditorAccess()) { window.alert('SharePoint documents are available to authorized Editors and Administrators only.'); return false; }
     const frame=document.querySelector('#aht-tools-hub [data-aht-hub-frame]');
     if(!frame || frame.contentWindow!==win || frame.getAttribute('src')==='about:blank') {
-      window.alert('Open this PDF tool through the dashboard first.'); return;
+      window.alert('Open this PDF tool through the dashboard first.'); return false;
     }
-    buildUI();
+    if(writing||saveRequest)return false;
+    buildUI();saveRequest=request;
+    text(ui.heading,request?'Save Drawing Revision to SharePoint':'Open a SharePoint Drawing');
+    text(ui.subtitle,request?'Choose a verified project folder for this new revision package.':'Choose an assigned project, then browse its PDFs.');
+    text(ui.footNote,request?'New revision folder • Existing files are never replaced':'Read-only original • Markups export from the editor');
+    ui.searchLabel.hidden=ui.search.hidden=ui.actions.hidden=!!request;ui.saveControls.style.display=request?'flex':'none';ui.remember.checked=true;
     session.editor=win;
     session.project=null;
     session.location=null;
@@ -543,14 +561,70 @@
     ui.search.value='';
     text(ui.context,'');
     renderCrumbs();
-    messageRow(mapped.length ? 'Choose a project to browse its PDF drawings.' : 'No configured office document library is available for your assigned projects.');
-    showStatus(mapped.length ? 'SharePoint originals remain read-only.' : 'Ask a Project Admin to verify your assignments and configure your office SharePoint library.',!mapped.length);
+    messageRow(mapped.length ? (request?'Choose a project and destination folder.':'Choose a project to browse its PDF drawings.') : 'No configured office document library is available for your assigned projects.');
+    showStatus(mapped.length ? (request?'Select the destination for your new revision.':'SharePoint originals remain read-only.') : 'Ask a Project Admin to verify your assignments and configure your office SharePoint library.',!mapped.length);
     ui.layer.hidden=false;
     document.addEventListener('keydown',onKeyDown);
     const active = (typeof currentProject === 'function') ? currentProject() : null;
     const match = active && mapped.find(row=>clean(row.project.id)===clean(active.id));
     if(match) { ui.project.value=clean(match.project.id); await selectProject(ui.project.value); }
     else ui.project.focus();
+    return true;
   }
-  window.AHTProjectDocumentPicker=Object.freeze({openForEditor});
+  function destinationKey(){return 'aht:revision-destination:v1:'+clean(currentUser.id||currentUser.email||currentUser.name)+':'+clean(session.project.id)+':'+saveRequest.tool;}
+  async function restoreDestination(token){
+    try{const saved=JSON.parse(localStorage.getItem(destinationKey())||'null');if(!saved||saved.drive!==session.drive.id||saved.root!==session.root.id||!Array.isArray(saved.path))return;
+      for(const id of saved.path.slice(0,LIMIT_DEPTH-1)){if(token!==session.generation)return;const rows=await children(session.crumbs.at(-1).id);const folder=rows.find(x=>x.folder&&x.id===id);if(!folder)break;session.crumbs.push({id:folder.id,name:folder.name});}
+    }catch(e){console.warn('Remembered destination unavailable',e);}
+  }
+  async function graphWrite(path,body){
+    ensureCurrentAuthorization();const access=await provider().getAccessToken();ensureCurrentAuthorization();
+    const res=await fetch(ROOT_SITE+path.replace(/^\//,''),{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const result=await res.json().catch(()=>({}));if(!res.ok)throw Error('SharePoint '+res.status+': '+(result.error?.message||res.statusText));return result;
+  }
+  function validName(n){return typeof n==='string'&&n.length>0&&n.length<=200&&!/[~"#%&*:<>?\/\\{|}\x00-\x1f]/.test(n)&&!/[. ]$/.test(n)&&n!=='.'&&n!=='..';}
+  async function uploadFile(folder,file){
+    ensureCurrentAuthorization();
+    const path='/drives/'+encodeURIComponent(session.drive.id)+'/items/'+encodeURIComponent(folder.id)+':/'+encodeURIComponent(file.name)+':/createUploadSession';
+    const up=await graphWrite(path,{item:{'@microsoft.graph.conflictBehavior':'fail',name:file.name}});
+    const url=new URL(up.uploadUrl);if(url.protocol!=='https:')throw Error('Invalid upload session URL.');
+    const chunk=10*1024*1024;
+    let result;
+    for(let offset=0;offset<file.blob.size;offset+=chunk){
+      ensureCurrentAuthorization();const end=Math.min(offset+chunk,file.blob.size);
+      const res=await fetch(url.href,{method:'PUT',headers:{'Content-Range':'bytes '+offset+'-'+(end-1)+'/'+file.blob.size},body:file.blob.slice(offset,end)});
+      result=await res.json().catch(()=>({}));if(!res.ok)throw Error('Upload failed for '+file.name+' ('+res.status+'): '+(result.error?.message||res.statusText));
+      if(end<file.blob.size&&res.status!==202)throw Error('Unexpected upload response for '+file.name);
+      if(end===file.blob.size&&(![200,201].includes(res.status)||!result.id))throw Error('Upload completion not confirmed for '+file.name);
+    }
+    if(!result?.id||result.name!==file.name||Number(result.size)!==file.blob.size)throw Error('SharePoint could not verify '+file.name);
+    return result;
+  }
+  async function saveRevision(){
+    if(!saveRequest||session.busy||writing)return;
+    const req=saveRequest,completed=[];let folder=null;
+    try{
+      ensureCurrentAuthorization();const parent=session.crumbs.at(-1);
+      if(!parent||!session.root)throw Error('Select a destination first.');
+      if(!validName(req.stem)||req.files.some(f=>!validName(f.name)||!f.blob||!f.blob.size||f.blob.size>MAX_FILE_BYTES))throw Error('Check filenames (unsupported characters or length) and file sizes (100 MB maximum per file).');
+      if(!window.confirm('Create a new revision folder in SharePoint?\n\n'+session.crumbs.map(x=>x.name).join(' / ')+' / '+req.stem+'\n\n'+req.files.map(f=>f.name).join('\n')+'\n\nConfirm this folder is appropriate for internal editable work. Existing revisions will not be overwritten.'))return;
+      writing=true;busy(true);renderCrumbs();
+      // Revalidate the full selected path from the authorized project root before writing.
+      let ancestor=session.root.id;for(const crumb of session.crumbs.slice(1)){const rows=await children(ancestor);if(!rows.some(x=>x.folder&&x.id===crumb.id))throw Error('Destination folder has moved. Reopen the picker.');ancestor=crumb.id;}
+      const existing=await children(parent.id);if(existing.some(x=>clean(x.name).toLowerCase()===req.stem.toLowerCase()))throw Error('This revision already exists. Cancel and choose a new revision number.');
+      showStatus('Creating new revision folder…');
+      folder=await graphWrite('/drives/'+encodeURIComponent(session.drive.id)+'/items/'+encodeURIComponent(parent.id)+'/children',{name:req.stem,folder:{},'@microsoft.graph.conflictBehavior':'fail'});
+      if(!folder.folder||folder.name!==req.stem||!verifiedDirectChild(folder,parent.id,session.drive.id))throw Error('New folder could not be verified; no file uploads attempted.');
+      for(const file of req.files){showStatus('Uploading '+file.name+' ('+(completed.length+1)+' of '+req.files.length+')…');const item=await uploadFile(folder,file);completed.push({name:item.name,id:item.id,size:item.size,kind:file.kind});}
+      const manifest={schema:'aht-drawing-revision-v1',projectId:clean(session.project.id),projectName:clean(session.project.name||session.project.address),tool:req.tool,revision:req.stem,sourceName:req.sourceName,createdAt:new Date().toISOString(),files:completed};
+      await uploadFile(folder,{name:'AHT_Revision.json',blob:new Blob([JSON.stringify(manifest,null,2)],{type:'application/json'})});
+      if(ui.remember.checked){try{localStorage.setItem(destinationKey(),JSON.stringify({drive:session.drive.id,root:session.root.id,path:session.crumbs.slice(1).map(x=>x.id)}));}catch(_){}}
+      const result={ok:true,folderName:folder.name,webUrl:folder.webUrl||'',files:completed};writing=false;close(result);
+    }catch(e){const detail=(folder?' New folder may contain partial files; completed: '+(completed.map(x=>x.name).join(', ')||'none')+'. No existing revision was replaced.':'');showStatus((e.message||String(e))+detail,true);if(folder){req.resolve({ok:false,partial:true,message:(e.message||String(e))+detail});saveRequest=null;writing=false;close();return;}}
+    finally{writing=false;if(saveRequest){busy(false);renderCrumbs();}}
+  }
+  function saveForEditor(win,request){
+    return new Promise(async resolve=>{try{if(!request||!Array.isArray(request.files)||!request.files.length||request.files.length>4||!validName(request.stem)){resolve({ok:false,message:'Invalid revision package.'});return;}const opened=await openForEditor(win,{...request,resolve});if(!opened)resolve({ok:false,message:'SharePoint picker unavailable.'});}catch(e){resolve({ok:false,message:e.message});}});
+  }
+  window.AHTProjectDocumentPicker=Object.freeze({openForEditor,saveForEditor});
 })();
