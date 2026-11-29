@@ -2985,7 +2985,7 @@ async function openPrivateLayeredExportSetup(){
   // setup is opened (it might have changed since the editor loaded).
   const host=window.parent!==window?window.parent:null;
   const access=host?.AHTLayeredPdfAccess;
-  if(!access?.eligible?.()||!await access.check({interactive:false})){
+  if(!access?.eligible?.()||typeof access.check!=='function'||!await access.check({interactive:false})){
     status('Unable to verify System Owner access. Reopen the tool from your signed-in dashboard.');
     return;
   }
@@ -3008,7 +3008,7 @@ async function exportMarkedPdf(layered=false,layerSettings=null) {
     // Verify again at export time; never use a stale owner authorization.
     const host=window.parent!==window?window.parent:null;
     const access=host?.AHTLayeredPdfAccess;
-    if(!access?.eligible?.()||!await access.check({interactive:false})){
+    if(!access?.eligible?.()||typeof access.check!=='function'||!await access.check({interactive:false})){
       status('Layered PDF export requires a verified System Owner session.');
       return false;
     }
