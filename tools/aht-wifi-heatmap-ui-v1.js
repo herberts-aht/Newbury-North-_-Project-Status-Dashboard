@@ -5,6 +5,7 @@ const C=window.AHTWifiCore,NS='http://www.w3.org/2000/svg', $=id=>document.getEl
 const BOUNDARY_STEPS=8;
 if(!C){$('status').textContent='Could not load Wi-Fi coverage geometry.';return;}
 const state={devices:[],walls:[],poles:[],nextId:1,showCoverage:true,opacity:.65,scaleInch:.125,showPoles:true,showWalls:true,viewRadio:'combined'};
+let drawingIdentity={};
 let pdfDoc=null,pdfBytes=null,pdfName='',pdfHash='',pageNum=1,vp=null,zoom=1,tx=0,ty=0,selected=null,tool='select',pendingWall=null,drag=null,pendingLoad=null;
 let bulkMode=false;
 const selectedKeys=new Set();
@@ -314,7 +315,7 @@ async function renderPage(){if(!pdfDoc)return;resetSharp();const page=await pdfD
   $('empty').hidden=true;clearSelected();syncSelection();fit();draw();status('Page '+pageNum+' ready. Select/adjust or place access points.');
 }
 async function openPdf(file){try{resetSharp();status('Opening '+file.name+'…');const buffer=await file.arrayBuffer();pdfBytes=new Uint8Array(buffer);
-    pdfDoc=await pdfjsLib.getDocument({data:pdfBytes.slice()}).promise;pdfName=file.name;pdfHash=await hashBytes(pdfBytes);pageNum=1;
+    pdfDoc=await pdfjsLib.getDocument({data:pdfBytes.slice()}).promise;pdfName=file.name;pdfHash=await hashBytes(pdfBytes);drawingIdentity=await AHTDrawingCompatibility.describe(pdfDoc,pdfBytes);pageNum=1;
     $('fileLabel').textContent=file.name+' · '+pdfDoc.numPages+' page(s)';$('pageSel').replaceChildren();
     for(let i=1;i<=pdfDoc.numPages;i++){const o=document.createElement('option');o.value=i;o.textContent='Page '+i;$('pageSel').append(o);} $('pageSel').disabled=false;
     let pendingWarning='';if(pendingLoad){
@@ -324,12 +325,11 @@ async function openPdf(file){try{resetSharp();status('Opening '+file.name+'…')
     if(pendingWarning)status(pendingWarning);
   }catch(e){console.error(e);status('Could not open PDF: '+e.message);}}
 function download(name,blob){const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=name;document.body.append(link);link.click();setTimeout(()=>{URL.revokeObjectURL(link.href);link.remove();},1500);}
-function workData(){return {tool:'AHT Wi-Fi Heat Map',version:5,pdfName,pdfHash,page:pageNum,scaleInch:state.scaleInch,
+function workData(){return {tool:'AHT Wi-Fi Heat Map',version:5,pdfName,pdfHash,...drawingIdentity,page:pageNum,scaleInch:state.scaleInch,
   devices:state.devices,walls:state.walls,poles:state.poles,nextId:state.nextId,showCoverage:state.showCoverage,opacity:state.opacity,showWalls:state.showWalls,showPoles:state.showPoles,viewRadio:state.viewRadio,
   drawingKey:window.ahtDrawingKey?.serialize()};}
 function applyWork(o){if(!o||!Array.isArray(o.devices)||!Array.isArray(o.walls))throw Error('Not a Wi-Fi work JSON.');
-  if(pdfDoc){if(!C.pdfFileName(o.pdfName)||C.pdfFileName(o.pdfName)!==C.pdfFileName(pdfName))throw Error('JSON belongs to a different PDF drawing.');
-    if(o.pdfHash&&pdfHash&&o.pdfHash!==pdfHash)throw Error('PDF filename matches but drawing content is different.');}
+  if(pdfDoc&&!AHTDrawingCompatibility.accept(o,{...drawingIdentity,pdfName,pdfHash},[...o.devices,...o.walls,...(Array.isArray(o.poles)?o.poles:[])]))throw Error('Work load cancelled.');
   state.devices=JSON.parse(JSON.stringify(o.devices));state.walls=JSON.parse(JSON.stringify(o.walls));state.poles=Array.isArray(o.poles)?JSON.parse(JSON.stringify(o.poles)):[];
   state.nextId=Math.max(Number(o.nextId)||1,1,...[...state.devices,...state.walls,...state.poles].map(m=>(Number(m.id)||0)+1));
   const ids=new Set([...state.devices,...state.walls].map(m=>m.id));state.poles.forEach(p=>{if(!Number.isInteger(p.id)||ids.has(p.id))p.id=state.nextId++;ids.add(p.id);});
