@@ -869,6 +869,8 @@ button, input, select, textarea { outline-offset:2px; }
       <!-- AHT_PDF_LEGEND_TOGGLE_V3: opt-in PDF title/device legend -->
       <div class="muted export-help" style="margin-bottom:9px">Off by default. Leave unchecked to keep the plan clear; your actual notes and markups still export.</div>
       <button id="pdfBtn" class="primary full export-main">Export Marked-Up PDF</button>
+       <button type="button" id="pdfLayerBtn" class="full" style="margin-top:8px;border:2px solid #3175a7;color:#174c76;font-weight:800">Export Layered PDF (Acrobat / Bluebeam)</button>
+       <div class="muted export-help">Layered PDF contains independent Camera, Camera Coverage, Camera Pole, LiDAR, OmniTrax, Notes and Drawing Key layers. Every saved device category is included regardless of editor visibility. The architectural drawing stays visible. Use Acrobat or Bluebeam to toggle layers; Mac Preview does not expose these controls.</div>
       <div class="muted export-help">Teal = initial layout; orange = proposed changes. Viewing areas are illustrative only and not validated engineering coverage.</div>
 
       <div class="minor-label export-label">Save or Resume Editing</div>
@@ -904,6 +906,7 @@ button, input, select, textarea { outline-offset:2px; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="aht-drawing-key-v1.js?v=20261125-legend2"></script>
+<script src="aht-pdf-layers-v1.js?v=20261129-1"></script>
 <script>
 // AHT_CCTV_V3_5_8: AHT-style single scrolling sidebar with sticky jump navigation.
 // Move original DOM nodes, never clone them: all IDs, handlers, JSON and export remain.
@@ -2922,14 +2925,17 @@ $('csvBtn').onclick = () => {
 
 // ---------- export marked-up PDF ----------
 function hexRgb(h, PDFLib) { const n = parseInt(h.slice(1), 16); return PDFLib.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
-$('pdfBtn').onclick = async () => {
+$('pdfBtn').onclick=()=>exportMarkedPdf(false);
+$('pdfLayerBtn').onclick=()=>exportMarkedPdf(true);
+async function exportMarkedPdf(layered=false) {
   if (!pdfBytes || !vp) { status('Choose a plan first.'); return; }
   const missing=unidentifiedChanges(); if(missing.length&&!confirm(missing.length+' change(s) are not yet identified by room / area.\n\nYou can export this layout as a draft, but these changes will not be fully described or grouped in the tracked review.\n\nTo identify them, choose Review Changes > Identify next outstanding change.\n\nExport the draft PDF anyway?'))return;
-  status('Building PDF for all drawing pages…');
+  status(layered?'Building interactive layered PDF…':'Building PDF for all drawing pages…');
   try {
     const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
     const doc = await PDFDocument.load(pdfBytes.slice(0));
     const pages = doc.getPages();
+    const pdfLayers=layered?window.AHTPdfLayers.create(doc,PDFLib):null;
     const font = await doc.embedFont(StandardFonts.HelveticaBold);
     let annotatedPages = 0;
     // Apply user-selected page orientations to the exported COPY, including pages with no markups.
@@ -2943,9 +2949,10 @@ $('pdfBtn').onclick = async () => {
     // AHT_CCTV_MULTIPAGE_EXPORT_V1 — keep original pages and apply each page's OWN markup.
     // Use the matching PDF.js viewport, not the last page displayed in the editor.
     for (let exportPageNum = 1; exportPageNum <= pages.length; exportPageNum++) {
-      const pageMarkersForExport = markers.filter(m => (m.page || 1) === exportPageNum && visibleMarker(m));
+      const pageMarkersForExport = markers.filter(m => (m.page || 1) === exportPageNum && (layered?!(isArrowNote(m)&&m.hidden===true):visibleMarker(m)));
       if (!pageMarkersForExport.length) continue; // untouched pages remain in the output PDF
       const page = pages[exportPageNum - 1];
+      const inLayer=(id,draw)=>pdfLayers?pdfLayers.withLayer(page,id,draw):draw();
       const pdfJsPage = await pdfDoc.getPage(exportPageNum);
       const vp = pdfJsPage.getViewport({ scale: 1, rotation:rotationForPage(pdfJsPage,exportPageNum) });
       const PM = pageMarkersForExport.filter(m => !isAnnotation(m));
@@ -2978,14 +2985,14 @@ $('pdfBtn').onclick = async () => {
     // Draw large LiDAR coverage beneath ALL camera icons and security markups.
     PM.filter(isLidar360).forEach(m=>{
       ensureLidar360(m);
-      const drawFill = showLidar360Fills() && m.fillEnabled && lidar360FillAlpha(m) > 0;
-      const drawOutline = showLidar360Outlines() && m.showOutline !== false;
+      const drawFill = (layered||showLidar360Fills()) && m.fillEnabled && lidar360FillAlpha(m) > 0;
+      const drawOutline = (layered||showLidar360Outlines()) && m.showOutline !== false;
       if (!drawFill && !drawOutline) return; // keep symbol, skip hidden coverage entirely
       const col=hexRgb(m.circleColor,PDFLib);
-      polygon(lidar360Poly(m,vp),drawFill?col:null,drawFill?lidar360FillAlpha(m):0,drawOutline?col:null,1,lidar360Width(m),[3,6]);
+      inLayer('lidar',()=>polygon(lidar360Poly(m,vp),drawFill?col:null,drawFill?lidar360FillAlpha(m):0,drawOutline?col:null,1,lidar360Width(m),[3,6]));
     });
     // CCTV viewing areas are useful for review. Draw beneath device icons if requested.
-    if(showCameraCones() && $('pdfViewChk').checked) PM.forEach(m=>{
+    if(layered||(showCameraCones()&&$('pdfViewChk').checked)) PM.forEach(m=>{
       const dev=DEV[m.type];
       if(!m.showRange||!dev?.preview)return;
       const spec=previewSpec(dev,m), paint=pStyle(dev,m);
@@ -3093,10 +3100,10 @@ $('pdfBtn').onclick = async () => {
     window.ahtDrawingKey?.drawPdf({pageNumber:exportPageNum,viewport:vp,page,conv,polygon,text,rgb,drawIconPdf,hexRgb,PDFLib});
     } // end of annotations on each original PDF page
     const out = await doc.save({ useObjectStreams: false });
-    download(baseName() + ' - ' + CFG.fileTag + ' (marked up).pdf', new Blob([out], { type: 'application/pdf' }));
-    status('Exported all ' + pages.length + ' PDF pages (' + annotatedPages + ' page(s) with markups). Original file is untouched.');
+    download(baseName()+' - '+CFG.fileTag+(layered?' (interactive layers)':' (marked up)')+'.pdf',new Blob([out],{type:'application/pdf'}));
+    status((layered?'Layered':'Standard')+' PDF exported: '+pages.length+' pages ('+annotatedPages+' with markups). Original file is untouched.');
   } catch (err) { console.error(err); status('Export failed: ' + err.message); }
-};
+}
 function drawIconPdf(dev, cx, cy, d, polygon, text, hexRgb, PDFLib) {
   const P = iconParts(dev, cx, cy, d);
   P.polys.forEach(p => polygon(p.pts, p.fill ? hexRgb(p.fill, PDFLib) : null, 1, p.stroke ? hexRgb(p.stroke, PDFLib) : null, 1, p.sw));
