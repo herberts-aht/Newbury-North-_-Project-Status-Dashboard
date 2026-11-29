@@ -574,7 +574,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="aht-drawing-key-v1.js?v=20261125-legend2"></script>
 <script src="aht-drawing-compatibility-v1.js?v=20261129-1"></script>
-<script src="aht-drawing-alignment-v1.js?v=20261129-2"></script>
+<script src="aht-drawing-alignment-v1.js?v=20261129-3"></script>
 <script src="aht-pdf-layers-v1.js?v=20261129-1"></script>
 <script src="aht-layered-pdf-setup-v1.js?v=20261129-2"></script>
 <script src="aht-discipline-layered-export-v1.js?v=20261129-1"></script>
@@ -1207,7 +1207,7 @@ function toView(e) { const r = $('viewport').getBoundingClientRect(); return [(e
 const xyPercent=(value,span)=>span>0?(100*value/span):0;
 const xyText=value=>Number(value).toFixed(1);
 let xyGuides=[];
-window.AHTDrawingAlignment.install({anchor:'chooseBtn',ready:()=>!!(pdfDoc&&vp),count:()=>markers.length,page:()=>pageNum,capture:()=>JSON.stringify(markers),restore:raw=>{markers=JSON.parse(raw);},opacityElements:()=>[$('ov')],move:(dx,dy,page,scale=1,angle=0)=>{for(const m of markers)if(page===null||(m.page||1)===page){if(scale===1&&!angle)moveMarkerBy(m,dx,dy);else AHTDrawingAlignment.transformMarker(m,dx,dy,scale,angle,0,0);}},undo:()=>pushUndo(),redraw:()=>refresh(),status});
+window.AHTDrawingAlignment.install({anchor:'chooseBtn',ready:()=>!!(pdfDoc&&vp),count:()=>markers.length,page:()=>pageNum,point:e=>{const p=toView(e);return p[0]>=0&&p[1]>=0&&p[0]<=vp.width&&p[1]<=vp.height?p:null;},capture:()=>JSON.stringify(markers),restore:raw=>{markers=JSON.parse(raw);},opacityElements:()=>[$('ov')],move:(dx,dy,page,scale=1,angle=0)=>{for(const m of markers)if(page===null||(m.page||1)===page){if(scale===1&&!angle)moveMarkerBy(m,dx,dy);else AHTDrawingAlignment.transformMarker(m,dx,dy,scale,angle,0,0);}},undo:()=>pushUndo(),redraw:()=>refresh(),status});
 function moveMarkerBy(m,dx,dy){
  if(!m||(!dx&&!dy))return;
  for(const [x,y] of [['x','y'],['x2','y2'],['lx','ly'],['cx','cy']]){
