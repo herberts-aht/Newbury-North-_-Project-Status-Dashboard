@@ -707,6 +707,7 @@ function bind(){
       remember();for(const {kind,item} of selectedItems()){if(kind==='wall')translateObstruction(item,dx,dy);else{item.x+=dx;item.y+=dy;}}draw();}
   });
   window.AHTDrawingAlignment.install({anchor:'openBtn',ready:()=>!!(pdfDoc&&vp),count:()=>state.devices.length+state.walls.length+state.poles.length,page:()=>pageNum,point:e=>{const p=toView(e);return p[0]>=0&&p[1]>=0&&p[0]<=vp.width&&p[1]<=vp.height?p:null;},capture:()=>JSON.stringify({devices:state.devices,walls:state.walls,poles:state.poles}),restore:raw=>Object.assign(state,JSON.parse(raw)),opacityElements:()=>[$('overlay'),$('heatCanvas')],move:(dx,dy,page,scale=1,angle=0)=>{for(const m of [...state.devices,...state.poles,...state.walls])if(page===null||(m.page||1)===page)AHTDrawingAlignment.transformMarker(m,dx,dy,scale,angle,0,0);},undo:remember,redraw:()=>{syncSelection();draw();},status});
+window.AHTDesignComparison.install({anchor:'openBtn',ready:()=>!!(pdfDoc&&vp),pdfIds:["planCanvas","wifiSharpCrop"],markIds:["overlay","heatCanvas"],status});
   updateUndo();updateMode();status('Ready · Pilot v0.6.3');
 }
 const wifiLayers=[
