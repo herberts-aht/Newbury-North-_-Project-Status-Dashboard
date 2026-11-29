@@ -871,8 +871,8 @@ button, input, select, textarea { outline-offset:2px; }
       <!-- AHT_PDF_LEGEND_TOGGLE_V3: opt-in PDF title/device legend -->
       <div class="muted export-help" style="margin-bottom:9px">Off by default. Leave unchecked to keep the plan clear; your actual notes and markups still export.</div>
       <button id="pdfBtn" class="primary full export-main">Export Marked-Up PDF</button>
-       <button type="button" id="pdfLayerBtn" class="full" style="margin-top:8px;border:2px solid #3175a7;color:#174c76;font-weight:800">Export Layered PDF (Beta)</button>
-       <div class="muted export-help">Layered PDF separates Cameras, Poles, Viewing-Area Fills, Viewing-Angle Borders, LiDAR Devices, LiDAR 360 Dotted Outlines, OmniTrax, Notes and the Drawing Key. Every saved device category is included regardless of editor visibility. The architectural drawing stays visible. Use Acrobat or Bluebeam to toggle layers; Mac Preview does not expose these controls. The combined Drawing Key always lists all included device types and has its own switchable layer.</div>
+       <button type="button" id="pdfLayerBtn" class="full" hidden disabled style="display:none;margin-top:8px;border:2px solid #3175a7;color:#174c76;font-weight:800">Export Layered PDF (Private Beta)</button>
+       <div class="muted export-help">Layered PDF separates Cameras, Poles, Viewing-Area Fills, Viewing-Angle Borders, LiDAR Devices, LiDAR 360 Dotted Outlines, OmniTrax, Notes and the Drawing Key. Every saved device category is included regardless of editor visibility. The architectural drawing stays visible. Use Acrobat or Bluebeam to toggle layers; Mac Preview does not expose these controls. The combined Drawing Key always lists all included device types and has its own switchable layer. Layered export is currently available only to the signed-in System Owner through the dashboard.</div>
       <div class="muted export-help">Teal = initial layout; orange = proposed changes. Viewing areas are illustrative only and not validated engineering coverage.</div>
 
       <div class="minor-label export-label">Save or Resume Editing</div>
@@ -2927,9 +2927,32 @@ $('csvBtn').onclick = () => {
 
 // ---------- export marked-up PDF ----------
 function hexRgb(h, PDFLib) { const n = parseInt(h.slice(1), 16); return PDFLib.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
+// Private rollout: only show layered export inside an authenticated Dashboard
+// tools iframe after a server-verified Entra owner check. Direct tool URLs and
+// other users retain the ordinary PDF export.
+let layeredPdfAuthorized=false;
+async function refreshPrivateLayeredExport(){
+  const btn=$('pdfLayerBtn');
+  btn.hidden=true;btn.disabled=true;btn.style.display='none';
+  try{
+    const host=window.parent!==window?window.parent:null;
+    const check=host?.AHTLayeredPdfAccess?.check;
+    if(typeof check!=='function')return;
+    const authorized=await check();
+    if(!authorized)return;
+    layeredPdfAuthorized=true;btn.hidden=false;btn.disabled=false;btn.style.display='block';
+  }catch(error){
+    console.warn('Private layered PDF pilot unavailable:',error?.message||error);
+  }
+}
+void refreshPrivateLayeredExport();
 $('pdfBtn').onclick=()=>exportMarkedPdf(false);
 $('pdfLayerBtn').onclick=()=>exportMarkedPdf(true);
 async function exportMarkedPdf(layered=false) {
+  if(layered&&!layeredPdfAuthorized){
+    status('Layered PDF export is a private System Owner pilot. Open this tool through the signed-in AHT Project Control dashboard.');
+    return;
+  }
   if (!pdfBytes || !vp) { status('Choose a plan first.'); return; }
   const missing=unidentifiedChanges(); if(missing.length&&!confirm(missing.length+' change(s) are not yet identified by room / area.\n\nYou can export this layout as a draft, but these changes will not be fully described or grouped in the tracked review.\n\nTo identify them, choose Review Changes > Identify next outstanding change.\n\nExport the draft PDF anyway?'))return;
   status(layered?'Building interactive layered PDF…':'Building PDF for all drawing pages…');
