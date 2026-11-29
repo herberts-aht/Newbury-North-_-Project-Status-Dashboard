@@ -81,7 +81,7 @@ test('source PDF layer settings and groups are preserved on export',()=>{
 test('standard export stays available and layered PDF has explicit export control',()=>{
  assert.match(cctv,/id="pdfLayerBtn"/);
  assert.match(cctv,/pdfBtn'\)\.onclick=\(\)=>exportMarkedPdf\(false\)/);
- assert.match(cctv,/btn\.onclick=\(\)=>exportMarkedPdf\(true\)/);
+ assert.match(cctv,/btn\.onclick=\(\)=>openPrivateLayeredExportSetup\(\)/);
  assert.match(cctv,/doc\.save\(\{ useObjectStreams: false \}\)/);
  assert.match(cctv,/layered\?' \(interactive layers\)'/);
 });
@@ -115,6 +115,6 @@ test('default optional-content list includes independent outlines and viewing bo
 test('camera and LiDAR drawing paths use independent PDF layer scopes',()=>{
  assert.match(cctv,/inLayer\('coverage_borders'/);
  assert.match(cctv,/inLayer\('lidar_outlines'/);
- assert.match(cctv,/visibility:\{coverage_borders:cameraOutlinesOn\(\),lidar_outlines:showLidar360Outlines\(\)\}/);
- assert.match(cctv,/function exportMarkedPdf\(layered=false\)/);
+ assert.match(cctv,/visibility:layerSettings\.visibility/);
+ assert.match(cctv,/function exportMarkedPdf\(layered=false,layerSettings=null\)/);
 });
