@@ -1,7 +1,7 @@
 /* Isolated Studio pilot — genuine optional content groups via shared AHT PDF layers. */
 (function(root){
 'use strict';
-const labels={lighting:'Lighting / Keypads / PIR',devices:'Device Locations',shades:'Shades & Drapery',access:'Access Control',cctv:'CCTV & Perimeter'};
+const labels={lighting:'Lighting / Keypads / PIR',devices:'Device Locations',shades:'Shades & Drapery',access:'Access Control',cctv:'CCTV & Perimeter',wifi:'Wi-Fi Heat Map'};
 function plan(options){
  const keys=Object.keys(labels);
  const included=keys.filter(k=>options?.[k]?.include===true);

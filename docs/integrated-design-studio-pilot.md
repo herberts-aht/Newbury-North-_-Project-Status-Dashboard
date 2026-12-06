@@ -46,3 +46,7 @@ Native Access V3 symbols, categorized palette, opening ID/type, active opening, 
 
 ## V0.10 — CCTV & Perimeter initial integration
 CCTV native version 7 JSON, fixed/PTZ/fisheye/video intercom, multi-head poles with independent arm and aim settings, directional and 360 LiDAR, paired OmniTrax runs using orthogonal waypoints. Native coverage fields and independent optional coverage PDF layer. Route translation, native handoff, and prior master migration. Current limits: no route vertex editing, segment-style UI, per-type sublayer controls, complete legacy annotation import, or exact visual parity with every standalone control. Coverage is illustrative only. Automated tests expanded; results pending. No deployment.
+
+
+## V0.11 — Wi-Fi initial integration
+Sixth discipline. Reuses native Wi-Fi contour/obstruction engine. Native version 5 devices/walls/poles collections and scale field, four AP mounts, radio-specific ranges, combined view, AP icon size, shape soften/reset, line/rectangle/ellipse obstruction placement, imported freeform outlines, optional coverage PDF layer. Near-pole snapping and explicit current-page pole snapshots for handoff. Snapshots are not live links. Vector nested coverage zones approximate the standalone gradient presentation; shape handle editing, freeform drawing, synchronized pole updates and full standalone UI parity remain future work. Tests expanded; results pending. No production deployment.
