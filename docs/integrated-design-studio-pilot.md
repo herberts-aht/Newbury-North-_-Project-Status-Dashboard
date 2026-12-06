@@ -42,3 +42,7 @@ Native Shades V3 palette, two-click run placement, optional orthogonal snapping 
 
 ## V0.9 — Access Control integration
 Native Access V3 symbols, categorized palette, opening ID/type, active opening, attached reader/lock/etc. links, room fields, system tags, hardware, side and comments. Deleting an opening detaches devices rather than deleting them. JSON validates opening references and unique codes, master migration adds empty Access to old revisions. Individual and combined PDF, key and revision package. Browser test includes opening/reader and native JSON round-trip. Dedicated door labels, door-group movement, schedules and advanced native annotations are not yet implemented. Branch only; validation still required.
+
+
+## V0.10 — CCTV & Perimeter initial integration
+CCTV native version 7 JSON, fixed/PTZ/fisheye/video intercom, multi-head poles with independent arm and aim settings, directional and 360 LiDAR, paired OmniTrax runs using orthogonal waypoints. Native coverage fields and independent optional coverage PDF layer. Route translation, native handoff, and prior master migration. Current limits: no route vertex editing, segment-style UI, per-type sublayer controls, complete legacy annotation import, or exact visual parity with every standalone control. Coverage is illustrative only. Automated tests expanded; results pending. No deployment.
