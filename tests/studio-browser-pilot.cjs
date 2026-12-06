@@ -1,0 +1,45 @@
+/* Branch-only integration test. Uses synthetic plans, no customer data or cloud credentials. */
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const {chromium}=require('playwright'),L=require('pdf-lib');
+const base='http://127.0.0.1:8123/tools/';
+const cdn={'pdf.min.js':require.resolve('pdfjs-dist/build/pdf.min.js'),'pdf.worker.min.js':require.resolve('pdfjs-dist/build/pdf.worker.min.js'),'pdf-lib.min.js':require.resolve('pdf-lib/dist/pdf-lib.min.js')};
+(async()=>{
+ const temp=await fs.mkdtemp(path.join(os.tmpdir(),'studio-check-')),browser=await chromium.launch({headless:true});
+ try{
+ const raw=await L.PDFDocument.create();for(let i=0;i<2;i++){const p=raw.addPage([612,792]);p.drawText('Synthetic sheet '+(i+1),{x:36,y:744,size:16});}
+ const bytes=await raw.save(),file=path.join(temp,'synthetic.pdf');await fs.writeFile(file,bytes);
+ const ctx=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});
+ await ctx.route('https://cdnjs.cloudflare.com/**',async route=>{const name=new URL(route.request().url()).pathname.split('/').pop();if(cdn[name])await route.fulfill({path:cdn[name],contentType:'application/javascript',headers:{'access-control-allow-origin':'*'}});else await route.abort();});
+ const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await page.goto(base+'AHT_integrated_design_studio_pilot.html');await page.locator('#start').click();await page.locator('#pdfFile').setInputFiles(file);
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Drawing opened'),{},{timeout:30000});
+ const pos=async (fx,fy)=>{const r=await page.locator('#stage').boundingBox();return {x:r.x+r.width*fx,y:r.y+r.height*fy};};
+ const place=async(label,fx,fy)=>{await page.locator('#palette button').filter({hasText:label}).first().click();const p=await pos(fx,fy);await page.mouse.click(p.x,p.y);};
+ await place('Keypad – 4 button',.3,.3);await place('Discrete PIR (ceiling)',.5,.4);
+ assert.equal(await page.locator('#overlay [data-d="lighting"]').count(),2);
+ const transform=await page.locator('#stage').evaluate(e=>e.style.transform);
+ await page.locator('#devices').click();assert.equal(await page.locator('#stage').evaluate(e=>e.style.transform),transform);
+ await place('Crestron Touch Panel',.3,.65);await place('TV / Display',.6,.6);
+ assert.equal(await page.locator('#overlay [data-d="devices"]').count(),2);
+ for(const poly of await page.locator('#overlay [data-d] polygon').all())assert(!/NaN|Infinity/.test(await poly.getAttribute('points')));
+ await page.locator('#page').selectOption('2');await page.waitForFunction(()=>!document.querySelector('#page').disabled);await place('Crestron Touch Panel',.45,.4);
+ await page.locator('#keyEnabled').check();await page.locator('#page').selectOption('1');await page.waitForFunction(()=>!document.querySelector('#page').disabled);
+ const save=async(id)=>{const [download]=await Promise.all([page.waitForEvent('download',{timeout:30000}),page.locator('#'+id).click()]);const f=path.join(temp,download.suggestedFilename());await download.saveAs(f);return f;};
+ const lf=await save('exportLighting'),df=await save('exportDevices'),mf=await save('master');
+ const l=JSON.parse(await fs.readFile(lf,'utf8')),d=JSON.parse(await fs.readFile(df,'utf8')),m=JSON.parse(await fs.readFile(mf,'utf8'));
+ assert.equal(l.markers.length,2);assert.equal(d.markers.length,3);assert.equal(d.markers.filter(x=>x.type==='touchpanel').length,2);assert.equal(l.pdfHash,d.pdfHash);assert.equal(m.disciplines.devices.markers.length,3);
+ await page.locator('#start_devices').uncheck();const pdf=await L.PDFDocument.load(await fs.readFile(await save('pdfLayered')));
+ assert.equal(pdf.getPageCount(),2);const props=pdf.catalog.lookup(L.PDFName.of('OCProperties'),L.PDFDict),groups=props.lookup(L.PDFName.of('OCGs'),L.PDFArray);const names=groups.asArray().map(ref=>pdf.context.lookup(ref,L.PDFDict).lookup(L.PDFName.of('Name')).decodeText());
+ assert(names.includes('Lighting / Keypads / PIR'));assert(names.includes('Device Locations'));
+ await page.locator('#include_devices').uncheck();const excluded=await L.PDFDocument.load(await fs.readFile(await save('pdfLayered')));const xp=excluded.catalog.lookup(L.PDFName.of('OCProperties'),L.PDFDict);const xn=xp.lookup(L.PDFName.of('OCGs'),L.PDFArray).asArray().map(ref=>excluded.context.lookup(ref,L.PDFDict).lookup(L.PDFName.of('Name')).decodeText());assert(!xn.includes('Device Locations'));
+ await page.locator('#packageDiscipline').selectOption('devices');await page.locator('#buildPackage').click();await page.waitForFunction(()=>document.querySelectorAll('#packageLinks a').length===3);assert.equal(await page.locator('#packageLinks a').count(),3);
+ // Load via the exact production-style revision entry point in each branch editor, then save its work.
+ for(const [editor,work] of [['AHT_pir_tool_flow_v9_9.html',l],['AHT_device_locations_pilot_v1.html',d]]){
+ const standalone=await ctx.newPage();standalone.on('dialog',x=>x.accept());standalone.on('pageerror',e=>errors.push(editor+': '+e.message));await standalone.goto(base+editor);
+ await standalone.evaluate(async({b,w})=>{await window.AHTOpenSavedRevision(new File([new Uint8Array(b)],w.pdfName,{type:'application/pdf'}),w);},{b:Array.from(bytes),w:work});
+ const out=await standalone.evaluate(async()=>{let saved;const old=window.AHTNamedExport.capture;window.AHTNamedExport.capture=(n,b)=>{saved=b;return true;};try{document.getElementById('saveBtn').onclick();return JSON.parse(await saved.text());}finally{window.AHTNamedExport.capture=old;}});
+ assert.equal(out.markers.length,work.markers.length);assert.deepEqual(out.markers.map(x=>[x.type,x.page,x.x,x.y]),work.markers.map(x=>[x.type,x.page,x.x,x.y]));await standalone.close();
+ }
+ assert.deepEqual(errors,[]);console.log('Studio browser, PDF and standalone JSON round-trip checks passed.');
+ }finally{await browser.close();await fs.rm(temp,{recursive:true,force:true});}
+})().catch(e=>{console.error(e);process.exitCode=1;});

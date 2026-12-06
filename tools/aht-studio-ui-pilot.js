@@ -38,7 +38,7 @@ function download(name,data){const blob=data instanceof Blob?data:new Blob([JSON
 function guard(fn){return async(...args)=>{try{await fn(...args);}catch(e){say(e.message||String(e));}};}
 $('start').onclick=()=>{if(!['localhost','127.0.0.1'].includes(location.hostname)&&!location.hostname.endsWith('.app.github.dev')){$('gateStatus').textContent='This pilot is limited to local or Codespaces testing.';return;}document.body.classList.add('ready');refresh();};
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-$('open').onclick=()=>$('pdfFile').click();$('pdfFile').onchange=guard(async e=>{const file=e.target.files[0];e.target.value='';if(!file||rendering||exporting)return;if(doc&&!confirm('Replace current drawing and unsaved work?'))return;const bytes=new Uint8Array(await file.arrayBuffer()),candidate=await pdfjsLib.getDocument({data:bytes.slice()}).promise;let identity;try{identity=C.identity({pdfName:file.name,...await AHTDrawingCompatibility.describe(candidate,bytes)});}catch(e){await candidate.destroy();throw e;}if(doc)await doc.destroy();doc=candidate;sourceBytes=bytes.slice();state=C.fresh();state.source=identity;undo=[];redo=[];selected=null;placement=null;$('name').textContent=file.name;$('page').replaceChildren();for(let i=1;i<=doc.numPages;i++)$('page').add(new Option('Page '+i,i));await openPage();say('Drawing opened. Choose a discipline and device.');});
+$('open').onclick=()=>$('pdfFile').click();$('pdfFile').onchange=guard(async e=>{const file=e.target.files[0];e.target.value='';if(!file||rendering||exporting)return;if(doc&&!confirm('Replace current drawing and unsaved work?'))return;const bytes=new Uint8Array(await file.arrayBuffer()),candidate=await pdfjsLib.getDocument({data:bytes.slice()}).promise;let identity;try{identity=C.identity({pdfName:file.name,...await AHTDrawingCompatibility.describe(candidate,bytes)});}catch(e){await candidate.destroy();throw e;}if(doc)await doc.destroy();doc=candidate;sourceBytes=bytes.slice();clearPackageLinks();$('packageName').value=file.name.replace(/\.pdf$/i,'');state=C.fresh();state.source=identity;undo=[];redo=[];selected=null;placement=null;$('name').textContent=file.name;$('page').replaceChildren();for(let i=1;i<=doc.numPages;i++)$('page').add(new Option('Page '+i,i));await openPage();say('Drawing opened. Choose a discipline and device.');});
 $('page').onchange=guard(async e=>{state.page=Number(e.target.value);selected=null;await openPage();});
 $('scale').onchange=()=>{record();const s=state.disciplines[state.active].settings;s.inchesPerFt=Number($('scale').value);s.calPtsPerFt=null;refresh();};
 for(const d of keys)$(d).onclick=()=>{state.active=d;placement=null;selected=null;refresh();say('Active: '+S[d].config.title);};
@@ -107,6 +107,17 @@ async function exportPdf(options,layered,suffix){
 $('pdfLayered').onclick=guard(()=>exportPdf(exportOptions(),true,'Studio layered'));
 $('pdfFlat').onclick=guard(()=>exportPdf(exportOptions(),false,'Studio combined'));
 for(const [id,d] of [['pdfLighting','lighting'],['pdfDevices','devices']])$(id).onclick=guard(()=>exportPdf({[d]:{include:true,visible:true}},false,C.TAGS[d]));
+let packageURLs=[];
+function clearPackageLinks(){for(const u of packageURLs)URL.revokeObjectURL(u);packageURLs=[];$('packageLinks').replaceChildren();}
+$('buildPackage').onclick=guard(async()=>{
+ if(rendering||exporting||!doc||!sourceBytes)throw Error('Open a PDF and finish current operation first.');
+ exporting=true;clearPackageLinks();const buttons=['buildPackage','open','import','page','pdfLayered','pdfFlat','pdfLighting','pdfDevices'];buttons.forEach(id=>$(id).disabled=true);
+ try{const snapshot=C.clone(state),discipline=$('packageDiscipline').value;say('Preparing matching revision files…');
+ const pack=await StudioPackages.build({name:$('packageName').value,discipline,state:snapshot,sourceBytes,sourceDoc:doc,allowed,partsFor:geometryFor,keyFor:keyGeometry,coverageFor,includeCoverage:$('pdfCoverage').checked,options:exportOptions()});
+ for(const f of pack.files){const a=document.createElement('a');const u=URL.createObjectURL(f.blob);packageURLs.push(u);a.href=u;a.download=f.name;a.textContent=f.name;a.className='packageLink';$('packageLinks').append(a);}
+ say('Revision package ready — download each matching file. No SharePoint upload performed.');
+ }finally{exporting=false;buttons.forEach(id=>$(id).disabled=false);}
+});
 $('cleanPDF').onclick=guard(()=>{if(!sourceBytes)throw Error('Open a PDF first.');download(state.source.pdfName,new Blob([sourceBytes],{type:'application/pdf'}));});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){placement=null;selected=null;refresh();}});
 })();

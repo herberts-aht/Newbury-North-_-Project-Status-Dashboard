@@ -26,3 +26,7 @@ Optional per-page key, grouped by discipline with device counts and symbols, fou
 
 ## V0.5 — illustrative coverage
 PIR, wired occupancy and speaker coverage uses the standalone relative symbol-radius model. Individual range, angle, direction and visibility persist in native marker fields. Optional PDF coverage is separate from symbol layers and omitted with an excluded discipline. Not a verified sensor or acoustic model; Wi-Fi coverage awaits Wi-Fi integration. Corrected missing default Lighting/PIR screen icon scale. Validate display and PDF geometry with actual plans before release.
+
+
+## V0.6 — matching revision packages and browser validation
+Prepare local revision packages with one marked-up PDF, one native editable JSON, and a byte-identical clean source PDF. Master and each discipline use distinct revision names and existing discipline identifiers. The existing SharePoint picker accepts at most four files and one source/editable pair per manifest; plan separate folders per discipline rather than one oversized master manifest. No SharePoint writes or dashboard permission changes in this build. Branch-only browser CI generates a synthetic two-page PDF, exercises the Studio UI, checks genuine PDF layer names and opens exported JSON via the standalone editors' saved-revision entry points. Actual run results must be inspected before claiming success.
