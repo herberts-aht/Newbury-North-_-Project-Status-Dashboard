@@ -22,3 +22,7 @@ Adds a separate `touchpanel` device type, with TP symbol, wall/tabletop mounting
 
 ## V0.4 — drawing keys and device adjustments
 Optional per-page key, grouped by discipline with device counts and symbols, four corner positions and scale. Screen keys follow visible disciplines; PDF keys follow included disciplines (combined key has its own optional content group). Individual PDFs receive individual keys. Master JSON preserves key settings; imported standalone drawingKey metadata remains independent and unchanged. New adjustment controls write native marker fields for mounting, width/height, and display label visibility/text. Keys are not yet drag-positionable or customizable per item. Test long keys and small pages before distributing. Coverage rendering remains deferred.
+
+
+## V0.5 — illustrative coverage
+PIR, wired occupancy and speaker coverage uses the standalone relative symbol-radius model. Individual range, angle, direction and visibility persist in native marker fields. Optional PDF coverage is separate from symbol layers and omitted with an excluded discipline. Not a verified sensor or acoustic model; Wi-Fi coverage awaits Wi-Fi integration. Corrected missing default Lighting/PIR screen icon scale. Validate display and PDF geometry with actual plans before release.

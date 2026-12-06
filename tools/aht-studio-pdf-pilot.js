@@ -17,8 +17,8 @@ function drawParts(page,vp,parts,font,lib){
   const points=p.pts.map(q=>conv(q[0],q[1]));
   const path='M '+points.map(q=>q[0].toFixed(3)+' '+(-q[1]).toFixed(3)).join(' L ')+' Z';
   const opt={x:0,y:0,borderWidth:p.stroke?Math.max(0,Number(p.sw)||0):0};
-  if(p.fill)opt.color=safeColor(p.fill,lib);
-  if(p.stroke)opt.borderColor=safeColor(p.stroke,lib);
+  if(p.fill){opt.color=safeColor(p.fill,lib);opt.opacity=p.fo??1;}
+  if(p.stroke){opt.borderColor=safeColor(p.stroke,lib);opt.borderOpacity=p.so??1;}
   if(p.fill||p.stroke)page.drawSvgPath(path,opt);
  }
  for(const t of parts.texts){
@@ -28,7 +28,7 @@ function drawParts(page,vp,parts,font,lib){
   page.drawText(s,{x:p[0]-Math.cos(theta)*w/2,y:p[1]-Math.sin(theta)*w/2,size:fs,font,color:safeColor(t.color,lib),rotate:lib.degrees(theta*180/Math.PI)});
  }
 }
-async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,keyFor,lib=root.PDFLib,layerEngine=root.AHTPdfLayers}){
+async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,keyFor,coverageFor,includeCoverage=false,lib=root.PDFLib,layerEngine=root.AHTPdfLayers}){
  if(!bytes||!sourceDoc||!lib)throw Error('Open a PDF and ensure PDF export libraries are available.');
  root.StudioCore.identity(state.source);
  const selected=plan(options);
@@ -37,9 +37,11 @@ async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,key
  if(doc.getPageCount()!==sourceDoc.numPages)throw Error('Page count mismatch.');
  const font=await doc.embedFont(lib.StandardFonts.HelveticaBold);
  if(state.key?.enabled&&keyFor&&layered){selected.definitions.push({id:'studio_key',name:'Drawing Key - Combined'});selected.visibility.studio_key=true;}
+ if(includeCoverage&&coverageFor&&layered)for(const d of selected.included){selected.definitions.push({id:'studio_'+d+'_coverage',name:labels[d]+' - Illustrative coverage'});selected.visibility['studio_'+d+'_coverage']=options[d].visible===true;}
  const groups=layered?layerEngine.create(doc,lib,{definitions:selected.definitions,visibility:selected.visibility}):null;
  for(let p=1;p<=doc.getPageCount();p++){
   const vp=(await sourceDoc.getPage(p)).getViewport({scale:1}),page=doc.getPages()[p-1];
+  if(includeCoverage&&coverageFor)for(const d of selected.included){const draw=()=>{for(const m of state.disciplines[d].markers.filter(m=>(m.page||1)===p))drawParts(page,vp,coverageFor(d,m,state),font,lib);};if(groups)groups.withLayer(page,'studio_'+d+'_coverage',draw);else draw();}
   for(const d of selected.included){
    const markers=state.disciplines[d].markers.filter(m=>(m.page||1)===p);
    if(!markers.length)continue;
