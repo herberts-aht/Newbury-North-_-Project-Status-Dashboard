@@ -58,3 +58,7 @@ Collapsible numbered workflow, compact AHT-blue styling, sticky active-disciplin
 
 ## V0.13 — detailed PDF sublayers
 V0.12 unit passed; browser test failed on an incorrect search expectation (two Discrete PIR variants). Corrected assertion. Add optional detailed groups for each discipline, separate include/start-visible controls, separate CCTV viewing fills/borders and LiDAR 360 fills/outlines, filtered drawing key and independent OCG definitions. Whole poles retain heads/arms and directional LiDAR arrows as a single symbol group. Flat exports print all included groups. Master JSON retains full editable work irrespective of PDF selections. Unit/browser checks expanded, including PDF OFF array and exclusion. Pending run verification; no production deployment.
+
+
+## V0.14 — multi-device editing
+Verified V0.13 unit and browser CI passed. Multi-selection uses composite discipline/id keys, only visible unlocked current-page markers, optional active-only scope. Click to toggle or select all eligible. Align native anchor X/Y to first selected, distribute anchors between endpoints, bounded group nudge preserving spacing and route/obstruction geometry. Undo covers each complete action. Explicit group mode; no group drag, bulk duplicate/delete or page copy yet. Browser and pure geometry tests added; run verification pending. No production deployment.
