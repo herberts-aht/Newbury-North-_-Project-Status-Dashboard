@@ -1,10 +1,10 @@
 /* Pure pilot data contract. No production editor changes. */
 (function(root){
 'use strict';
-const TAGS={lighting:'KP-PIR',devices:'Device Locations',shades:'Shades'};
+const TAGS={lighting:'KP-PIR',devices:'Device Locations',shades:'Shades',access:'Access'};
 const clone=x=>JSON.parse(JSON.stringify(x));
 const validDiscipline=d=>Object.hasOwn(TAGS,d);
-const fresh=()=>({schema:'aht-studio-pilot-v1',source:null,active:'lighting',page:1,key:{enabled:false,scale:1,corner:'bottom-right'},layers:{lighting:{visible:true,locked:false},devices:{visible:true,locked:false},shades:{visible:true,locked:false}},disciplines:{lighting:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}},devices:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}},shades:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}}}});
+const fresh=()=>({schema:'aht-studio-pilot-v1',source:null,active:'lighting',page:1,key:{enabled:false,scale:1,corner:'bottom-right'},layers:{lighting:{visible:true,locked:false},devices:{visible:true,locked:false},shades:{visible:true,locked:false},access:{visible:true,locked:false}},disciplines:{lighting:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}},devices:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}},shades:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}},access:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null,activeDoorId:null}}}});
 function identity(source){if(!source||!source.pdfHash||!source.pageCount||!source.pageDimensions)throw Error('Open an identifiable source PDF first.');return {pdfName:source.pdfName,pdfHash:source.pdfHash,pageCount:source.pageCount,pageDimensions:clone(source.pageDimensions)};}
 function validateSource(incoming,source){
  const a=identity(source),b=identity(incoming);
@@ -15,9 +15,10 @@ function validateMarkers(markers,source,allowed){
  if(!Array.isArray(markers))throw Error('Invalid markers.');
  const ids=new Set();if(markers.length>100000)throw Error('Marker limit exceeded.');for(const m of markers){if(!m||!Number.isSafeInteger(m.id)||m.id<1||ids.has(m.id)||!allowed.includes(m.type)||!Number.isFinite(m.x)||!Number.isFinite(m.y))throw Error('Unsupported or invalid marker. No data imported.');ids.add(m.id);const n=m.page??1;if(!Number.isSafeInteger(n)||n<1||n>source.pageCount)throw Error('Invalid page number.');if(m.size!=null&&(!Number.isFinite(m.size)||m.size<=0||m.size>50))throw Error('Invalid marker size.');const p=source.pageDimensions[n];if(!p||m.x<0||m.y<0||m.x>p.width||m.y>p.height)throw Error('Marker outside source page.');if(/^[rd]_/.test(m.type)&&(!Number.isFinite(m.x2)||!Number.isFinite(m.y2)||m.x2<0||m.y2<0||m.x2>p.width||m.y2>p.height||(m.x===m.x2&&m.y===m.y2)))throw Error('Invalid shade run endpoints.');}
 }
+function validateAccess(markers,settings){const doors=new Map(markers.filter(m=>m.type==='opening').map(m=>[m.id,m]));const codes=new Set();for(const m of markers){if(m.type==='opening'){const c=String(m.doorCode||'').trim().toLowerCase();if(c&&codes.has(c))throw Error('Duplicate opening ID.');if(c)codes.add(c);if(m.doorRef!=null)throw Error('Opening cannot attach to another opening.');}else if(m.doorRef!=null&&!doors.has(m.doorRef))throw Error('Device references a missing opening.');}if(settings.activeDoorId!=null&&!doors.has(settings.activeDoorId))throw Error('Active opening is missing.');}
 function exportDiscipline(state,d,allowed){
  if(!validDiscipline(d))throw Error('Unknown discipline');
- const part=state.disciplines[d];validateMarkers(part.markers,state.source,allowed);
+ const part=state.disciplines[d];validateMarkers(part.markers,state.source,allowed);if(d==='access')validateAccess(part.markers,part.settings);
  return {...clone(part.settings),...identity(state.source),tool:TAGS[d],version:1,page:state.page,markers:clone(part.markers)};
 }
 function importDiscipline(state,work,allowed){
@@ -26,6 +27,7 @@ function importDiscipline(state,work,allowed){
  validateSource(work,state.source);
  if(Object.values(work.pageRotations||{}).some(v=>Number(v)%360!==0))throw Error('Rotated Lighting/PIR work is not supported by this pilot.');
  validateMarkers(work.markers,state.source,allowed[d]);
+ if(d==='access')validateAccess(work.markers,work);
  const settings=clone(work);for(const k of ['tool','version','pdfName','pdfHash','pageCount','pageDimensions','markers','page'])delete settings[k];
  const next=clone(state);next.disciplines[d]={markers:clone(work.markers),settings};return {state:next,discipline:d};
 }
@@ -33,8 +35,8 @@ function importMaster(state,work,allowed){
  if(work.schema!=='aht-studio-pilot-v1')throw Error('Unknown master format.');
  validateSource(work.source,state.source);const next=clone(work);next.source=clone(state.source);next.key={enabled:work.key?.enabled===true,scale:Math.max(.5,Math.min(2,Number(work.key?.scale)||1)),corner:['top-left','top-right','bottom-left','bottom-right'].includes(work.key?.corner)?work.key.corner:'bottom-right'};
  if(!validDiscipline(next.active)||!Number.isInteger(next.page)||next.page<1||next.page>state.source.pageCount)throw Error('Invalid master state.');
- if(!next.disciplines?.shades&&!next.layers?.shades){const defaults=fresh();next.disciplines.shades=defaults.disciplines.shades;next.layers.shades=defaults.layers.shades;}
- for(const d of Object.keys(TAGS)){const part=next.disciplines?.[d];if(!part||!part.settings||!next.layers?.[d]||typeof next.layers[d].visible!=='boolean'||typeof next.layers[d].locked!=='boolean')throw Error('Incomplete master state.');validateMarkers(part.markers,next.source,allowed[d]||[]);if(Object.values(part.settings.pageRotations||{}).some(v=>Number(v)%360!==0))throw Error('Rotated work unsupported.');}
+ for(const d of ['shades','access'])if(!next.disciplines?.[d]&&!next.layers?.[d]){const defaults=fresh();next.disciplines[d]=defaults.disciplines[d];next.layers[d]=defaults.layers[d];}
+ for(const d of Object.keys(TAGS)){const part=next.disciplines?.[d];if(!part||!part.settings||!next.layers?.[d]||typeof next.layers[d].visible!=='boolean'||typeof next.layers[d].locked!=='boolean')throw Error('Incomplete master state.');validateMarkers(part.markers,next.source,allowed[d]||[]);if(d==='access')validateAccess(part.markers,part.settings);if(Object.values(part.settings.pageRotations||{}).some(v=>Number(v)%360!==0))throw Error('Rotated work unsupported.');}
  return next;
 }
 const nextId=markers=>markers.reduce((max,m)=>Math.max(max,m.id),0)+1;

@@ -38,3 +38,7 @@ The V0.6 unit job passed, but browser setup failed because `ubuntu-latest` resol
 
 ## V0.8 — Shades & Drapery integration
 Native Shades V3 palette, two-click run placement, optional orthogonal snapping (Shift bypass), movement and endpoint adjustment; point head-end and outlet symbols. Existing native JSON tag and coordinates, per-discipline layers and keys, revision package. Legacy masters gain an empty Shades discipline. Unsupported overlays/notes and rotated work remain rejected. No estimated length display, continuous rubber-band preview, detailed sublayers or parity with every native editing control yet. CI covers native round-trip on the branch; verify before release. No production changes.
+
+
+## V0.9 — Access Control integration
+Native Access V3 symbols, categorized palette, opening ID/type, active opening, attached reader/lock/etc. links, room fields, system tags, hardware, side and comments. Deleting an opening detaches devices rather than deleting them. JSON validates opening references and unique codes, master migration adds empty Access to old revisions. Individual and combined PDF, key and revision package. Browser test includes opening/reader and native JSON round-trip. Dedicated door labels, door-group movement, schedules and advanced native annotations are not yet implemented. Branch only; validation still required.
