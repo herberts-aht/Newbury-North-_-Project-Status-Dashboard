@@ -62,3 +62,7 @@ V0.12 unit passed; browser test failed on an incorrect search expectation (two D
 
 ## V0.14 — multi-device editing
 Verified V0.13 unit and browser CI passed. Multi-selection uses composite discipline/id keys, only visible unlocked current-page markers, optional active-only scope. Click to toggle or select all eligible. Align native anchor X/Y to first selected, distribute anchors between endpoints, bounded group nudge preserving spacing and route/obstruction geometry. Undo covers each complete action. Explicit group mode; no group drag, bulk duplicate/delete or page copy yet. Browser and pure geometry tests added; run verification pending. No production deployment.
+
+
+## V0.15 — group dragging and cross-page clipboard
+V0.14 passed both CI jobs. Group drag starts from an already-selected device and uses one common bounded translation; a click without movement deselects that device. Copy selection, select destination sheet, then paste at a clicked location (upper-left group anchor). Copy retains native geometry and discipline, assigns fresh IDs, allocates unique door codes, maps included access-device links to copied openings and detaches links to uncopied openings. New AP names follow their new IDs. Clipboard is session-local, restricted to the same PDF, and cleared on drawing reopen. Pasting is blocked for locked/hidden disciplines, active-only violations, or oversized groups; one undo reverses the full action. Browser and pure tests expanded. No cross-document copying, system clipboard, or touch dragging. No production deployment.
