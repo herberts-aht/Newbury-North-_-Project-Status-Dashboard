@@ -1,0 +1,7 @@
+require('../tools/aht-studio-core-pilot.js');const C=globalThis.StudioCore,assert=require('node:assert/strict');
+const source={pdfName:'test.pdf',pdfHash:'abc',pageCount:1,pageDimensions:{1:{width:100,height:100,rotation:0,view:[0,0,100,100]}}};
+let s=C.fresh();s.source=source;s.disciplines.lighting.markers=[{id:1,page:1,type:'kp4',x:20,y:30,note:'Room',custom:42}];s.disciplines.devices.markers=[{id:1,page:1,type:'tv',x:40,y:50,tvStatus:'future'}];
+const allowed={lighting:['kp4'],devices:['tv']};const l=C.exportDiscipline(s,'lighting',allowed.lighting),d=C.exportDiscipline(s,'devices',allowed.devices);
+assert.equal(l.tool,'KP-PIR');assert.equal(d.tool,'Device Locations');assert.equal(l.markers[0].custom,42);assert.equal(d.markers[0].tvStatus,'future');
+l.markers[0].x=25;const next=C.importDiscipline(s,l,allowed).state;assert.equal(next.disciplines.lighting.markers[0].x,25);assert.deepEqual(next.disciplines.devices,s.disciplines.devices);assert.equal(s.disciplines.lighting.markers[0].x,20);
+assert.deepEqual(C.importMaster(s,s,allowed),s);assert.throws(()=>C.importDiscipline(s,{...l,pdfHash:'wrong'},allowed));assert.throws(()=>C.importDiscipline(s,{...l,pageRotations:{1:90}},allowed));assert.throws(()=>C.importDiscipline(s,{...l,markers:[{...l.markers[0],type:'unknown'}]},allowed));console.log('Studio core checks passed');

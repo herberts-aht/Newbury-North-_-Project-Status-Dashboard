@@ -1,0 +1,41 @@
+/* Pure pilot data contract. No production editor changes. */
+(function(root){
+'use strict';
+const TAGS={lighting:'KP-PIR',devices:'Device Locations'};
+const clone=x=>JSON.parse(JSON.stringify(x));
+const validDiscipline=d=>Object.hasOwn(TAGS,d);
+const fresh=()=>({schema:'aht-studio-pilot-v1',source:null,active:'lighting',page:1,layers:{lighting:{visible:true,locked:false},devices:{visible:true,locked:false}},disciplines:{lighting:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}},devices:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}}}});
+function identity(source){if(!source||!source.pdfHash||!source.pageCount||!source.pageDimensions)throw Error('Open an identifiable source PDF first.');return {pdfName:source.pdfName,pdfHash:source.pdfHash,pageCount:source.pageCount,pageDimensions:clone(source.pageDimensions)};}
+function validateSource(incoming,source){
+ const a=identity(source),b=identity(incoming);
+ if(a.pdfHash!==b.pdfHash||a.pageCount!==b.pageCount)throw Error('Source PDF differs. Open the exact original drawing.');
+ for(let p=1;p<=a.pageCount;p++){const x=a.pageDimensions[p],y=b.pageDimensions[p];if(!x||!y||x.width!==y.width||x.height!==y.height||x.rotation!==y.rotation||JSON.stringify(x.view)!==JSON.stringify(y.view))throw Error('Page geometry differs: '+p);}
+}
+function validateMarkers(markers,source,allowed){
+ if(!Array.isArray(markers))throw Error('Invalid markers.');
+ const ids=new Set();for(const m of markers){if(!m||!Number.isSafeInteger(m.id)||m.id<1||ids.has(m.id)||!allowed.includes(m.type)||!Number.isFinite(m.x)||!Number.isFinite(m.y))throw Error('Unsupported or invalid marker. No data imported.');ids.add(m.id);const p=source.pageDimensions[m.page||1];if(!p||m.x<0||m.y<0||m.x>p.width||m.y>p.height)throw Error('Marker outside source page.');}
+}
+function exportDiscipline(state,d,allowed){
+ if(!validDiscipline(d))throw Error('Unknown discipline');
+ const part=state.disciplines[d];validateMarkers(part.markers,state.source,allowed);
+ return {...clone(part.settings),...identity(state.source),tool:TAGS[d],version:1,page:state.page,markers:clone(part.markers)};
+}
+function importDiscipline(state,work,allowed){
+ const d=Object.keys(TAGS).find(k=>TAGS[k]===work.tool);
+ if(!d||work.version!==1)throw Error('Unsupported discipline JSON.');
+ validateSource(work,state.source);
+ if(Object.values(work.pageRotations||{}).some(v=>Number(v)%360!==0))throw Error('Rotated Lighting/PIR work is not supported by this pilot.');
+ validateMarkers(work.markers,state.source,allowed[d]);
+ const settings=clone(work);for(const k of ['tool','version','pdfName','pdfHash','pageCount','pageDimensions','markers','page'])delete settings[k];
+ const next=clone(state);next.disciplines[d]={markers:clone(work.markers),settings};return {state:next,discipline:d};
+}
+function importMaster(state,work,allowed){
+ if(work.schema!=='aht-studio-pilot-v1')throw Error('Unknown master format.');
+ validateSource(work.source,state.source);const next=clone(work);next.source=clone(state.source);
+ if(!validDiscipline(next.active)||!Number.isInteger(next.page)||next.page<1||next.page>state.source.pageCount)throw Error('Invalid master state.');
+ for(const d of Object.keys(TAGS)){const part=next.disciplines?.[d];if(!part||!part.settings||!next.layers?.[d]||typeof next.layers[d].visible!=='boolean'||typeof next.layers[d].locked!=='boolean')throw Error('Incomplete master state.');validateMarkers(part.markers,next.source,allowed[d]);if(Object.values(part.settings.pageRotations||{}).some(v=>Number(v)%360!==0))throw Error('Rotated work unsupported.');}
+ return next;
+}
+const nextId=markers=>Math.max(0,...markers.map(m=>m.id))+1;
+root.StudioCore={TAGS,clone,fresh,identity,validateSource,validateMarkers,exportDiscipline,importDiscipline,importMaster,nextId};
+})(typeof window!=='undefined'?window:globalThis);

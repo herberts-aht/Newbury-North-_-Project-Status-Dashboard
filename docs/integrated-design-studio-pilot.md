@@ -1,0 +1,13 @@
+# Integrated Design Studio — isolated proof of concept
+Branch-only development pilot. No main/dashboard changes; no deployment or owner authorization yet. Do not expose a public preview or use confidential project drawings until access is verified. Hostname restriction is a convenience guard, not authentication.
+
+## Run in a private Codespace
+git switch pilot/integrated-design-studio
+python3 -m http.server 8000 --bind 0.0.0.0
+Keep port 8000 private. Open /tools/AHT_integrated_design_studio_pilot.html. Click Open local test pilot. Use an approved test PDF.
+
+## Acceptance test
+Open a multipage clean PDF; place KP and PIR, switch to Devices, place TV; verify position/zoom unchanged. Hide/lock layers, move a marker, undo/redo, save master. Export each discipline JSON; open exact clean PDF in standalone tool, load the matching JSON. Save standalone JSON and import into Studio (replace only that discipline). Reopen master against identical source PDF. Verify marker positions and fields on multiple pages.
+
+## Limits
+Point devices only. Dedicated touch panels are NOT supported by the current standalone schema; do not mislabel them as monitors. No coverage rendering, annotations, rotated work, merge, SharePoint, PDF export or production authentication yet. Unsupported marker types are rejected rather than silently lost. Existing per-discipline metadata is carried through; marker-specific fields not editable in pilot are retained. Imported geometry must match exact source hash. Symbol geometry copied from baseline editors; future extraction into shared modules is deferred. Browser roundtrip testing required.
