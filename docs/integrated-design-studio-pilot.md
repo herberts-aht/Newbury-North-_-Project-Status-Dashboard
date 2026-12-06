@@ -50,3 +50,7 @@ CCTV native version 7 JSON, fixed/PTZ/fisheye/video intercom, multi-head poles w
 
 ## V0.11 — Wi-Fi initial integration
 Sixth discipline. Reuses native Wi-Fi contour/obstruction engine. Native version 5 devices/walls/poles collections and scale field, four AP mounts, radio-specific ranges, combined view, AP icon size, shape soften/reset, line/rectangle/ellipse obstruction placement, imported freeform outlines, optional coverage PDF layer. Near-pole snapping and explicit current-page pole snapshots for handoff. Snapshots are not live links. Vector nested coverage zones approximate the standalone gradient presentation; shape handle editing, freeform drawing, synchronized pole updates and full standalone UI parity remain future work. Tests expanded; results pending. No production deployment.
+
+
+## V0.12 — unified workflow and precision edits
+Collapsible numbered workflow, compact AHT-blue styling, sticky active-discipline/sheet summary, searchable device palette, per-sheet layer counts, show all/solo/lock/unlock shortcuts, active-discipline-only selection, explicit all-discipline scale change with calibration warning. Save/export is one final section. Shared nudge, duplicate and bounded translation preserve native route/obstruction coordinates; duplicated openings have fresh codes and do not duplicate linked hardware. Drag redraws overlay without rebuilding sidebar, then refreshes at completion. Browser tests cover filter, duplicate, undo and layer shortcuts; no performance benchmark or production deployment yet.

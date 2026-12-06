@@ -15,8 +15,9 @@ const cdn={'pdf.min.js':require.resolve('pdfjs-dist/build/pdf.min.js'),'pdf.work
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Drawing opened'),{},{timeout:30000});
  const pos=async (fx,fy)=>{const r=await page.locator('#stage').boundingBox();return {x:r.x+r.width*fx,y:r.y+r.height*fy};};
  const place=async(label,fx,fy)=>{await page.locator('#palette button').filter({hasText:label}).first().click();const p=await pos(fx,fy);await page.mouse.click(p.x,p.y);};
- await place('Keypad – 4 button',.3,.3);await place('Discrete PIR (ceiling)',.5,.4);
+ await page.locator('#paletteSearch').fill('Discrete PIR');assert.equal(await page.locator('#palette button').count(),1);await page.locator('#paletteSearch').clear();await place('Keypad – 4 button',.3,.3);await place('Discrete PIR (ceiling)',.5,.4);await page.locator('#duplicate').click();assert.equal(await page.locator('#overlay [data-d="lighting"]').count(),3);await page.locator('#undo').click();assert.equal(await page.locator('#overlay [data-d="lighting"]').count(),2);
  assert.equal(await page.locator('#overlay [data-d="lighting"]').count(),2);
+ await page.locator('#layersSolo').click();assert.equal(await page.locator('#overlay [data-d]:not([data-d="lighting"])').count(),0);await page.locator('#layersAll').click();assert.equal(await page.locator('#layers .layerCount').count(),6);
  const transform=await page.locator('#stage').evaluate(e=>e.style.transform);
  await page.locator('#devices').click();assert.equal(await page.locator('#stage').evaluate(e=>e.style.transform),transform);
  await place('Crestron Touch Panel',.3,.65);await place('TV / Display',.6,.6);
