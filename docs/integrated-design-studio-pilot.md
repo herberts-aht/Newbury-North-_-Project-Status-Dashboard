@@ -54,3 +54,7 @@ Sixth discipline. Reuses native Wi-Fi contour/obstruction engine. Native version
 
 ## V0.12 — unified workflow and precision edits
 Collapsible numbered workflow, compact AHT-blue styling, sticky active-discipline/sheet summary, searchable device palette, per-sheet layer counts, show all/solo/lock/unlock shortcuts, active-discipline-only selection, explicit all-discipline scale change with calibration warning. Save/export is one final section. Shared nudge, duplicate and bounded translation preserve native route/obstruction coordinates; duplicated openings have fresh codes and do not duplicate linked hardware. Drag redraws overlay without rebuilding sidebar, then refreshes at completion. Browser tests cover filter, duplicate, undo and layer shortcuts; no performance benchmark or production deployment yet.
+
+
+## V0.13 — detailed PDF sublayers
+V0.12 unit passed; browser test failed on an incorrect search expectation (two Discrete PIR variants). Corrected assertion. Add optional detailed groups for each discipline, separate include/start-visible controls, separate CCTV viewing fills/borders and LiDAR 360 fills/outlines, filtered drawing key and independent OCG definitions. Whole poles retain heads/arms and directional LiDAR arrows as a single symbol group. Flat exports print all included groups. Master JSON retains full editable work irrespective of PDF selections. Unit/browser checks expanded, including PDF OFF array and exclusion. Pending run verification; no production deployment.
