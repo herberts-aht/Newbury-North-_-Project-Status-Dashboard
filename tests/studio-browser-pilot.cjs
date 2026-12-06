@@ -21,11 +21,13 @@ const cdn={'pdf.min.js':require.resolve('pdfjs-dist/build/pdf.min.js'),'pdf.work
  await page.locator('#devices').click();assert.equal(await page.locator('#stage').evaluate(e=>e.style.transform),transform);
  await place('Crestron Touch Panel',.3,.65);await place('TV / Display',.6,.6);
  assert.equal(await page.locator('#overlay [data-d="devices"]').count(),2);
+ await page.locator('#shades').click();await place('Roller, motorized (sheer)',.2,.2);const end=await pos(.65,.22);await page.mouse.click(end.x,end.y);await place('Shade head-end (MWT H-E)',.7,.35);assert.equal(await page.locator('#overlay [data-d="shades"]').count(),2);await page.locator('#devices').click();
  for(const poly of await page.locator('#overlay [data-d] polygon').all())assert(!/NaN|Infinity/.test(await poly.getAttribute('points')));
  await page.locator('#page').selectOption('2');await page.waitForFunction(()=>!document.querySelector('#page').disabled);await place('Crestron Touch Panel',.45,.4);
  await page.locator('#keyEnabled').check();await page.locator('#page').selectOption('1');await page.waitForFunction(()=>!document.querySelector('#page').disabled);
  const save=async(id)=>{const [download]=await Promise.all([page.waitForEvent('download',{timeout:30000}),page.locator('#'+id).click()]);const f=path.join(temp,download.suggestedFilename());await download.saveAs(f);return f;};
- const lf=await save('exportLighting'),df=await save('exportDevices'),mf=await save('master');
+ const lf=await save('exportLighting'),df=await save('exportDevices'),mf=await save('master'),sf=await save('exportShades');
+ const sh=JSON.parse(await fs.readFile(sf,'utf8'));assert.equal(sh.tool,'Shades');assert.equal(sh.markers.length,2);assert.equal(sh.markers[0].y,sh.markers[0].y2);assert(sh.markers[0].x2>sh.markers[0].x);
  const l=JSON.parse(await fs.readFile(lf,'utf8')),d=JSON.parse(await fs.readFile(df,'utf8')),m=JSON.parse(await fs.readFile(mf,'utf8'));
  assert.equal(await page.locator('#scale').inputValue(),'0.25');
  await page.locator('#revisionFiles').setInputFiles([file,mf]);await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Saved Studio revision opened'));assert.equal(await page.locator('#overlay [data-d="lighting"]').count(),2);
@@ -37,11 +39,11 @@ const cdn={'pdf.min.js':require.resolve('pdfjs-dist/build/pdf.min.js'),'pdf.work
  await page.locator('#include_devices').uncheck();const excluded=await L.PDFDocument.load(await fs.readFile(await save('pdfLayered')));const xp=excluded.catalog.lookup(L.PDFName.of('OCProperties'),L.PDFDict);const xn=xp.lookup(L.PDFName.of('OCGs'),L.PDFArray).asArray().map(ref=>excluded.context.lookup(ref,L.PDFDict).lookup(L.PDFName.of('Name')).decodeText());assert(!xn.includes('Device Locations'));
  await page.locator('#packageDiscipline').selectOption('devices');await page.locator('#buildPackage').click();await page.waitForFunction(()=>document.querySelectorAll('#packageLinks a').length===3);assert.equal(await page.locator('#packageLinks a').count(),3);
  // Load via the exact production-style revision entry point in each branch editor, then save its work.
- for(const [editor,work] of [['AHT_pir_tool_flow_v9_9.html',l],['AHT_device_locations_pilot_v1.html',d]]){
+ for(const [editor,work] of [['AHT_pir_tool_flow_v9_9.html',l],['AHT_device_locations_pilot_v1.html',d],['AHT_shades_tool_pilot_v3.html',sh]]){
  const standalone=await ctx.newPage();standalone.on('dialog',x=>x.accept());standalone.on('pageerror',e=>errors.push(editor+': '+e.message));await standalone.goto(base+editor);
  await standalone.evaluate(async({b,w})=>{await window.AHTOpenSavedRevision(new File([new Uint8Array(b)],w.pdfName,{type:'application/pdf'}),w);},{b:Array.from(bytes),w:work});
  const out=await standalone.evaluate(async()=>{let saved;const old=window.AHTNamedExport.capture;window.AHTNamedExport.capture=(n,b)=>{saved=b;return true;};try{document.getElementById('saveBtn').onclick();return JSON.parse(await saved.text());}finally{window.AHTNamedExport.capture=old;}});
- assert.equal(out.markers.length,work.markers.length);assert.deepEqual(out.markers.map(x=>[x.type,x.page,x.x,x.y]),work.markers.map(x=>[x.type,x.page,x.x,x.y]));await standalone.close();
+ assert.equal(out.markers.length,work.markers.length);assert.deepEqual(out.markers.map(x=>[x.type,x.page,x.x,x.y,x.x2,x.y2]),work.markers.map(x=>[x.type,x.page,x.x,x.y,x.x2,x.y2]));await standalone.close();
  }
  assert.deepEqual(errors,[]);console.log('Studio browser, PDF and standalone JSON round-trip checks passed.');
  }finally{await browser.close();await fs.rm(temp,{recursive:true,force:true});}

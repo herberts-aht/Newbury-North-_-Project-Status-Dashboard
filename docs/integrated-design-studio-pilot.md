@@ -34,3 +34,7 @@ Prepare local revision packages with one marked-up PDF, one native editable JSON
 
 ## V0.7 — local saved revision reopening and CI repair
 The V0.6 unit job passed, but browser setup failed because `ubuntu-latest` resolved to Ubuntu 26.04, unsupported by Playwright 1.51.1. Pin browser runner to Ubuntu 24.04. Add one-step opening of a matching local clean PDF + master JSON; validate identity and work before replacing current state. Expose the same saved-revision callback as standalone editors for future authorized dashboard integration. Fix scale selector values. Browser tests now exercise correct and incorrect revision reopening. No SharePoint writes, no production changes; run results still required.
+
+
+## V0.8 — Shades & Drapery integration
+Native Shades V3 palette, two-click run placement, optional orthogonal snapping (Shift bypass), movement and endpoint adjustment; point head-end and outlet symbols. Existing native JSON tag and coordinates, per-discipline layers and keys, revision package. Legacy masters gain an empty Shades discipline. Unsupported overlays/notes and rotated work remain rejected. No estimated length display, continuous rubber-band preview, detailed sublayers or parity with every native editing control yet. CI covers native round-trip on the branch; verify before release. No production changes.
