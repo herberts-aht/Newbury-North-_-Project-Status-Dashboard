@@ -30,3 +30,7 @@ PIR, wired occupancy and speaker coverage uses the standalone relative symbol-ra
 
 ## V0.6 — matching revision packages and browser validation
 Prepare local revision packages with one marked-up PDF, one native editable JSON, and a byte-identical clean source PDF. Master and each discipline use distinct revision names and existing discipline identifiers. The existing SharePoint picker accepts at most four files and one source/editable pair per manifest; plan separate folders per discipline rather than one oversized master manifest. No SharePoint writes or dashboard permission changes in this build. Branch-only browser CI generates a synthetic two-page PDF, exercises the Studio UI, checks genuine PDF layer names and opens exported JSON via the standalone editors' saved-revision entry points. Actual run results must be inspected before claiming success.
+
+
+## V0.7 — local saved revision reopening and CI repair
+The V0.6 unit job passed, but browser setup failed because `ubuntu-latest` resolved to Ubuntu 26.04, unsupported by Playwright 1.51.1. Pin browser runner to Ubuntu 24.04. Add one-step opening of a matching local clean PDF + master JSON; validate identity and work before replacing current state. Expose the same saved-revision callback as standalone editors for future authorized dashboard integration. Fix scale selector values. Browser tests now exercise correct and incorrect revision reopening. No SharePoint writes, no production changes; run results still required.

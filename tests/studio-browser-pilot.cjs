@@ -27,6 +27,9 @@ const cdn={'pdf.min.js':require.resolve('pdfjs-dist/build/pdf.min.js'),'pdf.work
  const save=async(id)=>{const [download]=await Promise.all([page.waitForEvent('download',{timeout:30000}),page.locator('#'+id).click()]);const f=path.join(temp,download.suggestedFilename());await download.saveAs(f);return f;};
  const lf=await save('exportLighting'),df=await save('exportDevices'),mf=await save('master');
  const l=JSON.parse(await fs.readFile(lf,'utf8')),d=JSON.parse(await fs.readFile(df,'utf8')),m=JSON.parse(await fs.readFile(mf,'utf8'));
+ assert.equal(await page.locator('#scale').inputValue(),'0.25');
+ await page.locator('#revisionFiles').setInputFiles([file,mf]);await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Saved Studio revision opened'));assert.equal(await page.locator('#overlay [data-d="lighting"]').count(),2);
+ const bad=path.join(temp,'wrong.json');await fs.writeFile(bad,JSON.stringify({...m,source:{...m.source,pdfHash:'bad'}}));await page.locator('#revisionFiles').setInputFiles([file,bad]);await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Source PDF differs'));assert.equal(await page.locator('#overlay [data-d="lighting"]').count(),2);
  assert.equal(l.markers.length,2);assert.equal(d.markers.length,3);assert.equal(d.markers.filter(x=>x.type==='touchpanel').length,2);assert.equal(l.pdfHash,d.pdfHash);assert.equal(m.disciplines.devices.markers.length,3);
  await page.locator('#start_devices').uncheck();const pdf=await L.PDFDocument.load(await fs.readFile(await save('pdfLayered')));
  assert.equal(pdf.getPageCount(),2);const props=pdf.catalog.lookup(L.PDFName.of('OCProperties'),L.PDFDict),groups=props.lookup(L.PDFName.of('OCGs'),L.PDFArray);const names=groups.asArray().map(ref=>pdf.context.lookup(ref,L.PDFDict).lookup(L.PDFName.of('Name')).decodeText());

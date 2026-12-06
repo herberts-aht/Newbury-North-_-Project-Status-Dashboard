@@ -19,7 +19,7 @@ function keyLabel(d,m){const a=dev(d,m.type);if(m.type==='tv'||m.type==='monitor
 function keyGeometry(session,p,disciplines,vp){return StudioKey.layout(StudioKey.rows(session,p,disciplines,keyLabel),vp,session.key,(d,m,x,y,size)=>{const a=appearance(d,m,session);a.tvLabelVisible=false;a.deviceWidth=Math.min(3,a.deviceWidth||1.4);a.deviceHeight=Math.min(1.5,a.deviceHeight||.8);return S[d].iconParts(a,x,y,size);});}
 function appendGeometry(svg,p){for(const q of p.polys)el('polygon',{points:q.pts.map(v=>v.join(',')).join(' '),fill:q.fill||'none',stroke:q.stroke||'none','stroke-width':q.sw||0,'fill-opacity':q.fo??1,'stroke-opacity':q.so??1},svg);for(const t of p.texts){const e=el('text',{x:t.x,y:t.y,fill:t.color,'font-size':t.size,'font-weight':800,'text-anchor':'middle'},svg);e.textContent=t.s;}}
 function record(){undo.push(C.clone(state));if(undo.length>60)undo.shift();redo=[];}
-function history(from,to){if(!from.length||rendering)return;to.push(C.clone(state));const oldPage=state.page;state=from.pop();selected=null;placement=null;if(state.page!==oldPage)void openPage(false);else refresh();}
+function history(from,to){if(!from.length||rendering||opening||exporting)return;to.push(C.clone(state));const oldPage=state.page;state=from.pop();selected=null;placement=null;if(state.page!==oldPage)void openPage(false);else refresh();}
 const current=()=>selected&&state.disciplines[selected.d].markers.find(m=>m.id===selected.id);
 function transform(){$('stage').style.transform='translate('+tx+'px,'+ty+'px) scale('+zoom+')';}
 function fit(){if(!view)return;const v=$('viewport');zoom=Math.min(v.clientWidth/view.width,v.clientHeight/view.height)*.96;tx=(v.clientWidth-view.width*zoom)/2;ty=(v.clientHeight-view.height*zoom)/2;transform();}
@@ -38,8 +38,31 @@ function download(name,data){const blob=data instanceof Blob?data:new Blob([JSON
 function guard(fn){return async(...args)=>{try{await fn(...args);}catch(e){say(e.message||String(e));}};}
 $('start').onclick=()=>{if(!['localhost','127.0.0.1'].includes(location.hostname)&&!location.hostname.endsWith('.app.github.dev')){$('gateStatus').textContent='This pilot is limited to local or Codespaces testing.';return;}document.body.classList.add('ready');refresh();};
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-$('open').onclick=()=>$('pdfFile').click();$('pdfFile').onchange=guard(async e=>{const file=e.target.files[0];e.target.value='';if(!file||rendering||exporting)return;if(doc&&!confirm('Replace current drawing and unsaved work?'))return;const bytes=new Uint8Array(await file.arrayBuffer()),candidate=await pdfjsLib.getDocument({data:bytes.slice()}).promise;let identity;try{identity=C.identity({pdfName:file.name,...await AHTDrawingCompatibility.describe(candidate,bytes)});}catch(e){await candidate.destroy();throw e;}if(doc)await doc.destroy();doc=candidate;sourceBytes=bytes.slice();clearPackageLinks();$('packageName').value=file.name.replace(/\.pdf$/i,'');state=C.fresh();state.source=identity;undo=[];redo=[];selected=null;placement=null;$('name').textContent=file.name;$('page').replaceChildren();for(let i=1;i<=doc.numPages;i++)$('page').add(new Option('Page '+i,i));await openPage();say('Drawing opened. Choose a discipline and device.');});
-$('page').onchange=guard(async e=>{state.page=Number(e.target.value);selected=null;await openPage();});
+// Verify the source and master before replacing the current session.
+let opening=false;
+async function loadSource(file,work=null){
+ if(rendering||exporting||opening)throw Error('Finish the current operation first.');
+ opening=true;let candidate=null;
+ try{
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  candidate=await pdfjsLib.getDocument({data:bytes.slice()}).promise;
+  const identity=C.identity({pdfName:file.name,...await AHTDrawingCompatibility.describe(candidate,bytes)});
+  let next=C.fresh();next.source=identity;
+  if(work){if(work.schema!=='aht-studio-pilot-v1')throw Error('This is not a Studio master revision.');next=C.importMaster(next,work,allowed);}
+  await candidate.getPage(next.page);
+  const prior=doc;doc=candidate;candidate=null;sourceBytes=bytes.slice();clearPackageLinks();$('packageName').value=file.name.replace(/\.pdf$/i,'');state=next;undo=[];redo=[];selected=null;placement=null;
+  $('name').textContent=file.name;$('page').replaceChildren();for(let i=1;i<=doc.numPages;i++)$('page').add(new Option('Page '+i,i));
+  if(prior)await prior.destroy();
+  await openPage();say(work?'Saved Studio revision opened.':'Drawing opened. Choose a discipline and device.');
+ }finally{opening=false;if(candidate)await candidate.destroy();}
+}
+$('open').onclick=()=>$('pdfFile').click();
+$('pdfFile').onchange=guard(async e=>{const file=e.target.files[0];e.target.value='';if(!file||rendering||exporting||opening)return;if(doc&&!confirm('Replace current drawing and unsaved work?'))return;await loadSource(file);});
+// Future dashboard integration uses the same callback as the existing editors.
+window.AHTOpenSavedRevision=async(file,work)=>{if(!document.body.classList.contains('ready'))throw Error('Open the private pilot first.');return loadSource(file,work);};
+$('openLocalRevision').onclick=()=>$('revisionFiles').click();
+$('revisionFiles').onchange=guard(async e=>{const files=[...e.target.files];e.target.value='';if(!files.length)return;const pdfs=files.filter(f=>/\.pdf$/i.test(f.name)),jsons=files.filter(f=>/\.json$/i.test(f.name));if(files.length!==2||pdfs.length!==1||jsons.length!==1)throw Error('Select exactly one clean PDF and one Studio master JSON.');const work=JSON.parse(await jsons[0].text());if(doc&&!confirm('Replace current drawing and unsaved work?'))return;await loadSource(pdfs[0],work);});
+$('page').onchange=guard(async e=>{if(opening||exporting||rendering)return;state.page=Number(e.target.value);selected=null;await openPage();});
 $('scale').onchange=()=>{record();const s=state.disciplines[state.active].settings;s.inchesPerFt=Number($('scale').value);s.calPtsPerFt=null;refresh();};
 for(const d of keys)$(d).onclick=()=>{state.active=d;placement=null;selected=null;refresh();say('Active: '+S[d].config.title);};
 $('select').onclick=()=>{placement=null;selected=null;refresh();};$('undo').onclick=()=>history(undo,redo);$('redo').onclick=()=>history(redo,undo);
@@ -49,7 +72,7 @@ $('showCoverage').onchange=refresh;
 for(const k of ['showRange','coverageSize','fov'])$(k).onchange=()=>{const m=current();if(!m||state.layers[selected.d].locked||!StudioCoverage.supported(selected.d,m))return;record();m[k]=k==='showRange'?$(k).checked:Number($(k).value);if(k!=='showRange')m.showRange=true;refresh();};
 for(const k of ['keyEnabled','keyScale','keyCorner'])$(k).onchange=()=>{record();state.key={enabled:$('keyEnabled').checked,scale:Math.max(.5,Math.min(2,Number($('keyScale').value)||1)),corner:$('keyCorner').value};refresh();};
 $('remove').onclick=()=>{const m=current();if(!m||state.layers[selected.d].locked)return;record();state.disciplines[selected.d].markers=state.disciplines[selected.d].markers.filter(x=>x.id!==m.id);selected=null;refresh();};
-const vp=$('viewport');vp.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;if(e.target.closest('button')||!view||rendering)return;const [x,y]=point(e);if(placement&&e.button===0){if(x<0||y<0||x>view.width||y>view.height)return;const d=state.active;if(state.layers[d].locked||!state.layers[d].visible)return;record();const a=dev(d,placement),ms=state.disciplines[d].markers,m={id:C.nextId(ms),page:state.page,type:placement,x,y,rot:0,note:'',size:1};if(d==='lighting'&&a.defaultMake)Object.assign(m,{make:a.defaultMake,model:a.defaultModel,coverageSize:a.defaultCoverage||(a.key==='oswall'?2.4:1.8)});if(d==='devices')Object.assign(m,{mount:['tv','touchpanel','screenfixed','soundbar'].includes(m.type)?'wall':m.type==='monitor'?'table':'ceiling',symbolShape:'square',showRange:false,fov:120});if(m.type==='touchpanel')Object.assign(m,{make:'Crestron',deviceWidth:1.4,deviceHeight:.8});ms.push(m);selected={d,id:m.id};if(!$('multi').checked)placement=null;refresh();return;}
+const vp=$('viewport');vp.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;if(e.target.closest('button')||!view||rendering||opening||exporting)return;const [x,y]=point(e);if(placement&&e.button===0){if(x<0||y<0||x>view.width||y>view.height)return;const d=state.active;if(state.layers[d].locked||!state.layers[d].visible)return;record();const a=dev(d,placement),ms=state.disciplines[d].markers,m={id:C.nextId(ms),page:state.page,type:placement,x,y,rot:0,note:'',size:1};if(d==='lighting'&&a.defaultMake)Object.assign(m,{make:a.defaultMake,model:a.defaultModel,coverageSize:a.defaultCoverage||(a.key==='oswall'?2.4:1.8)});if(d==='devices')Object.assign(m,{mount:['tv','touchpanel','screenfixed','soundbar'].includes(m.type)?'wall':m.type==='monitor'?'table':'ceiling',symbolShape:'square',showRange:false,fov:120});if(m.type==='touchpanel')Object.assign(m,{make:'Crestron',deviceWidth:1.4,deviceHeight:.8});ms.push(m);selected={d,id:m.id};if(!$('multi').checked)placement=null;refresh();return;}
  const g=e.target.closest('[data-id]');if(g&&e.button===0&&!state.layers[g.dataset.d].locked){selected={d:g.dataset.d,id:Number(g.dataset.id)};state.active=selected.d;const m=current();drag={kind:'marker',x,y,mx:m.x,my:m.y,before:C.clone(state),moved:false};refresh();}else{selected=null;drag={kind:'pan',x:e.clientX,y:e.clientY,tx,ty};refresh();}if(e.isTrusted)vp.setPointerCapture(e.pointerId);});
 vp.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||!drag)return;if(drag.kind==='pan'){tx=drag.tx+e.clientX-drag.x;ty=drag.ty+e.clientY-drag.y;transform();}else{const m=current(),[x,y]=point(e);if(!m)return;const nx=Math.max(0,Math.min(view.width,drag.mx+x-drag.x)),ny=Math.max(0,Math.min(view.height,drag.my+y-drag.y));if(nx!==m.x||ny!==m.y){m.x=nx;m.y=ny;drag.moved=true;refresh();}}});
 function endDrag(){if(drag?.kind==='marker'&&drag.moved){undo.push(drag.before);redo=[];}drag=null;refresh();}
@@ -59,7 +82,7 @@ let touch=null;
 function localTouch(t){const r=vp.getBoundingClientRect();return {x:t.clientX-r.left,y:t.clientY-r.top};}
 function touchPair(list){const a=localTouch(list[0]),b=localTouch(list[1]);return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};}
 vp.addEventListener('touchstart',e=>{
- if(e.target.closest('button')||!view||rendering)return;e.preventDefault();
+ if(e.target.closest('button')||!view||rendering||opening||exporting)return;e.preventDefault();
  if(e.touches.length>=2){if(drag?.kind==='marker'){state=drag.before;drag=null;refresh();}const p=touchPair(e.touches);touch={kind:'pinch',p,zoom,tx,ty};return;}
  if(e.touches.length===1&&!touch){const t=e.touches[0],p=localTouch(t);touch={kind:'tap',x:p.x,y:p.y,tx,ty,target:e.target,clientX:t.clientX,clientY:t.clientY};}
 },{passive:false});
@@ -84,7 +107,7 @@ vp.addEventListener('wheel',e=>{e.preventDefault();const r=vp.getBoundingClientR
 $('fit').onclick=fit;$('plus').onclick=()=>zoomAt(1.25,vp.clientWidth/2,vp.clientHeight/2);$('minus').onclick=()=>zoomAt(.8,vp.clientWidth/2,vp.clientHeight/2);
 $('master').onclick=guard(()=>{C.identity(state.source);download(state.source.pdfName.replace(/\.pdf$/i,'')+' - Studio master.json',state);say('Master JSON saved.');});
 for(const [id,d] of [['exportLighting','lighting'],['exportDevices','devices']])$(id).onclick=guard(()=>{const work=C.exportDiscipline(state,d,allowed[d]);download(state.source.pdfName.replace(/\.pdf$/i,'')+' - '+C.TAGS[d]+' work.json',work);say('Discipline JSON saved.');});
-$('import').onclick=()=>$('workFile').click();$('workFile').onchange=guard(async e=>{const f=e.target.files[0];e.target.value='';if(!f||rendering||exporting)return;const work=JSON.parse(await f.text());let next;if(work.schema){next=C.importMaster(state,work,allowed);if(!confirm('Replace master session?'))return;}else{const imported=C.importDiscipline(state,work,allowed);if(!confirm('Replace only '+imported.discipline+' markups? Other disciplines will remain unchanged.'))return;next=imported.state;}record();const oldPage=state.page;state=next;selected=null;placement=null;if(oldPage!==state.page)await openPage();else refresh();say('JSON imported.');});
+$('import').onclick=()=>$('workFile').click();$('workFile').onchange=guard(async e=>{const f=e.target.files[0];e.target.value='';if(!f||rendering||exporting||opening)return;const work=JSON.parse(await f.text());let next;if(work.schema){next=C.importMaster(state,work,allowed);if(!confirm('Replace master session?'))return;}else{const imported=C.importDiscipline(state,work,allowed);if(!confirm('Replace only '+imported.discipline+' markups? Other disciplines will remain unchanged.'))return;next=imported.state;}record();const oldPage=state.page;state=next;selected=null;placement=null;if(oldPage!==state.page)await openPage();else refresh();say('JSON imported.');});
 // Export settings are independent from editor visibility and are never silently applied to it.
 function exportOptions(){return Object.fromEntries(keys.map(d=>[d,{include:$('include_'+d).checked,visible:$('start_'+d).checked}]));}
 for(const d of keys)$('include_'+d).onchange=()=>{$('start_'+d).disabled=!$('include_'+d).checked;};
@@ -93,7 +116,7 @@ $('exportActive').onclick=()=>{for(const d of keys){$('include_'+d).checked=true
 $('exportScreen').onclick=()=>{for(const d of keys){$('include_'+d).checked=state.layers[d].visible;$('start_'+d).checked=state.layers[d].visible;$('start_'+d).disabled=!state.layers[d].visible;}};
 let exporting=false;
 async function exportPdf(options,layered,suffix){
- if(rendering||exporting)throw Error('Finish the current operation first.');
+ if(rendering||exporting||opening)throw Error('Finish the current operation first.');
  if(!sourceBytes||!doc)throw Error('Open a PDF first.');
  exporting=true;
  const buttons=['pdfLayered','pdfFlat','pdfLighting','pdfDevices','open','import','page'];
@@ -110,7 +133,7 @@ for(const [id,d] of [['pdfLighting','lighting'],['pdfDevices','devices']])$(id).
 let packageURLs=[];
 function clearPackageLinks(){for(const u of packageURLs)URL.revokeObjectURL(u);packageURLs=[];$('packageLinks').replaceChildren();}
 $('buildPackage').onclick=guard(async()=>{
- if(rendering||exporting||!doc||!sourceBytes)throw Error('Open a PDF and finish current operation first.');
+ if(rendering||exporting||opening||!doc||!sourceBytes)throw Error('Open a PDF and finish current operation first.');
  exporting=true;clearPackageLinks();const buttons=['buildPackage','open','import','page','pdfLayered','pdfFlat','pdfLighting','pdfDevices'];buttons.forEach(id=>$(id).disabled=true);
  try{const snapshot=C.clone(state),discipline=$('packageDiscipline').value;say('Preparing matching revision files…');
  const pack=await StudioPackages.build({name:$('packageName').value,discipline,state:snapshot,sourceBytes,sourceDoc:doc,allowed,partsFor:geometryFor,keyFor:keyGeometry,coverageFor,includeCoverage:$('pdfCoverage').checked,options:exportOptions()});
