@@ -18,3 +18,7 @@ Combined flat and layered exports, individual discipline PDFs and byte-identical
 
 ## V0.3 — touch panels and mobile navigation
 Adds a separate `touchpanel` device type, with TP symbol, wall/tabletop mounting, dimensions, rotation and dedicated PDF layer in the branch-only Device Locations editor. Studio defaults make to Crestron. Production remains unchanged; do not hand off touch panel JSON to production before the standalone support is released. Mobile taps place/select; drags pan; pinches zoom without placement. Touch dragging of existing markers remains a future improvement. Browser and iPhone validation required.
+
+
+## V0.4 — drawing keys and device adjustments
+Optional per-page key, grouped by discipline with device counts and symbols, four corner positions and scale. Screen keys follow visible disciplines; PDF keys follow included disciplines (combined key has its own optional content group). Individual PDFs receive individual keys. Master JSON preserves key settings; imported standalone drawingKey metadata remains independent and unchanged. New adjustment controls write native marker fields for mounting, width/height, and display label visibility/text. Keys are not yet drag-positionable or customizable per item. Test long keys and small pages before distributing. Coverage rendering remains deferred.

@@ -28,7 +28,7 @@ function drawParts(page,vp,parts,font,lib){
   page.drawText(s,{x:p[0]-Math.cos(theta)*w/2,y:p[1]-Math.sin(theta)*w/2,size:fs,font,color:safeColor(t.color,lib),rotate:lib.degrees(theta*180/Math.PI)});
  }
 }
-async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,lib=root.PDFLib,layerEngine=root.AHTPdfLayers}){
+async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,keyFor,lib=root.PDFLib,layerEngine=root.AHTPdfLayers}){
  if(!bytes||!sourceDoc||!lib)throw Error('Open a PDF and ensure PDF export libraries are available.');
  root.StudioCore.identity(state.source);
  const selected=plan(options);
@@ -36,6 +36,7 @@ async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,lib
  const doc=await lib.PDFDocument.load(bytes.slice());
  if(doc.getPageCount()!==sourceDoc.numPages)throw Error('Page count mismatch.');
  const font=await doc.embedFont(lib.StandardFonts.HelveticaBold);
+ if(state.key?.enabled&&keyFor&&layered){selected.definitions.push({id:'studio_key',name:'Drawing Key - Combined'});selected.visibility.studio_key=true;}
  const groups=layered?layerEngine.create(doc,lib,{definitions:selected.definitions,visibility:selected.visibility}):null;
  for(let p=1;p<=doc.getPageCount();p++){
   const vp=(await sourceDoc.getPage(p)).getViewport({scale:1}),page=doc.getPages()[p-1];
@@ -45,6 +46,7 @@ async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,lib
    const draw=()=>{for(const m of markers)drawParts(page,vp,partsFor(d,m,state),font,lib);};
    if(groups)groups.withLayer(page,'studio_'+d,draw);else draw();
   }
+  if(state.key?.enabled&&keyFor){const draw=()=>drawParts(page,vp,keyFor(state,p,selected.included,vp),font,lib);if(groups)groups.withLayer(page,'studio_key',draw);else draw();}
  }
  return doc.save();
 }

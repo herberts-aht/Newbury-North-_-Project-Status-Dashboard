@@ -4,7 +4,7 @@
 const TAGS={lighting:'KP-PIR',devices:'Device Locations'};
 const clone=x=>JSON.parse(JSON.stringify(x));
 const validDiscipline=d=>Object.hasOwn(TAGS,d);
-const fresh=()=>({schema:'aht-studio-pilot-v1',source:null,active:'lighting',page:1,layers:{lighting:{visible:true,locked:false},devices:{visible:true,locked:false}},disciplines:{lighting:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}},devices:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}}}});
+const fresh=()=>({schema:'aht-studio-pilot-v1',source:null,active:'lighting',page:1,key:{enabled:false,scale:1,corner:'bottom-right'},layers:{lighting:{visible:true,locked:false},devices:{visible:true,locked:false}},disciplines:{lighting:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}},devices:{markers:[],settings:{inchesPerFt:.25,calPtsPerFt:null}}}});
 function identity(source){if(!source||!source.pdfHash||!source.pageCount||!source.pageDimensions)throw Error('Open an identifiable source PDF first.');return {pdfName:source.pdfName,pdfHash:source.pdfHash,pageCount:source.pageCount,pageDimensions:clone(source.pageDimensions)};}
 function validateSource(incoming,source){
  const a=identity(source),b=identity(incoming);
@@ -31,7 +31,7 @@ function importDiscipline(state,work,allowed){
 }
 function importMaster(state,work,allowed){
  if(work.schema!=='aht-studio-pilot-v1')throw Error('Unknown master format.');
- validateSource(work.source,state.source);const next=clone(work);next.source=clone(state.source);
+ validateSource(work.source,state.source);const next=clone(work);next.source=clone(state.source);next.key={enabled:work.key?.enabled===true,scale:Math.max(.5,Math.min(2,Number(work.key?.scale)||1)),corner:['top-left','top-right','bottom-left','bottom-right'].includes(work.key?.corner)?work.key.corner:'bottom-right'};
  if(!validDiscipline(next.active)||!Number.isInteger(next.page)||next.page<1||next.page>state.source.pageCount)throw Error('Invalid master state.');
  for(const d of Object.keys(TAGS)){const part=next.disciplines?.[d];if(!part||!part.settings||!next.layers?.[d]||typeof next.layers[d].visible!=='boolean'||typeof next.layers[d].locked!=='boolean')throw Error('Incomplete master state.');validateMarkers(part.markers,next.source,allowed[d]);if(Object.values(part.settings.pageRotations||{}).some(v=>Number(v)%360!==0))throw Error('Rotated work unsupported.');}
  return next;
