@@ -13,7 +13,7 @@ function validateSource(incoming,source){
 }
 function validateMarkers(markers,source,allowed){
  if(!Array.isArray(markers))throw Error('Invalid markers.');
- const ids=new Set();for(const m of markers){if(!m||!Number.isSafeInteger(m.id)||m.id<1||ids.has(m.id)||!allowed.includes(m.type)||!Number.isFinite(m.x)||!Number.isFinite(m.y))throw Error('Unsupported or invalid marker. No data imported.');ids.add(m.id);const p=source.pageDimensions[m.page||1];if(!p||m.x<0||m.y<0||m.x>p.width||m.y>p.height)throw Error('Marker outside source page.');}
+ const ids=new Set();if(markers.length>100000)throw Error('Marker limit exceeded.');for(const m of markers){if(!m||!Number.isSafeInteger(m.id)||m.id<1||ids.has(m.id)||!allowed.includes(m.type)||!Number.isFinite(m.x)||!Number.isFinite(m.y))throw Error('Unsupported or invalid marker. No data imported.');ids.add(m.id);const n=m.page??1;if(!Number.isSafeInteger(n)||n<1||n>source.pageCount)throw Error('Invalid page number.');if(m.size!=null&&(!Number.isFinite(m.size)||m.size<=0||m.size>50))throw Error('Invalid marker size.');const p=source.pageDimensions[n];if(!p||m.x<0||m.y<0||m.x>p.width||m.y>p.height)throw Error('Marker outside source page.');}
 }
 function exportDiscipline(state,d,allowed){
  if(!validDiscipline(d))throw Error('Unknown discipline');
@@ -36,6 +36,6 @@ function importMaster(state,work,allowed){
  for(const d of Object.keys(TAGS)){const part=next.disciplines?.[d];if(!part||!part.settings||!next.layers?.[d]||typeof next.layers[d].visible!=='boolean'||typeof next.layers[d].locked!=='boolean')throw Error('Incomplete master state.');validateMarkers(part.markers,next.source,allowed[d]);if(Object.values(part.settings.pageRotations||{}).some(v=>Number(v)%360!==0))throw Error('Rotated work unsupported.');}
  return next;
 }
-const nextId=markers=>Math.max(0,...markers.map(m=>m.id))+1;
+const nextId=markers=>markers.reduce((max,m)=>Math.max(max,m.id),0)+1;
 root.StudioCore={TAGS,clone,fresh,identity,validateSource,validateMarkers,exportDiscipline,importDiscipline,importMaster,nextId};
 })(typeof window!=='undefined'?window:globalThis);

@@ -3,16 +3,17 @@
 'use strict';
 const $=id=>document.getElementById(id),C=StudioCore,S=StudioSymbols;
 const keys=Object.keys(C.TAGS),allowed=Object.fromEntries(keys.map(d=>[d,S[d].config.devices.filter(x=>!x.overlay).map(x=>x.key)]));
-let state=C.fresh(),doc=null,view=null,zoom=1,tx=0,ty=0,placement=null,selected=null,undo=[],redo=[],drag=null,rendering=false;
+let state=C.fresh(),doc=null,sourceBytes=null,view=null,zoom=1,tx=0,ty=0,placement=null,selected=null,undo=[],redo=[],drag=null,rendering=false;
 const say=s=>$('status').textContent=s,ns='http://www.w3.org/2000/svg';
 function el(tag,attrs,parent){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);parent.append(e);return e;}
 const dev=(d,t)=>S[d].config.devices.find(x=>x.key===t);
-function appearance(d,m){const a={...dev(d,m.type)};if(d==='lighting'){if(m.vcolor&&['pir','occupancy'].includes(a.style))a.color=m.vcolor;return a;}
- if(['tv','monitor','projector','screenfixed','screenmotor','apind','apout'].includes(m.type)){Object.assign(a,{direction:m.rot||0,mount:m.mount||(['tv','screenfixed'].includes(m.type)?'wall':'ceiling'),deviceWidth:m.deviceWidth??({tv:3.2,monitor:2.4,projector:1.55}[m.type]||4.5),deviceHeight:m.deviceHeight??({tv:1.5,monitor:1.1,projector:1}[m.type]||.35)});if(['tv','monitor'].includes(m.type)){const st=m.tvStatus||'confirmed';Object.assign(a,{color:m.tvColorOverride||state.disciplines[d].settings.tvTypeColors?.[st]||({future:'#8963b5',prewire:'#8995a4'}[st]||a.color),tvLabelText:m.tvLabelText||a.glyph,tvLabelSub:st==='future'?'FUTURE':st==='prewire'?'ROUGH-IN ONLY':'',tvLabelVisible:m.tvLabelVisible!==false,tvLabelScale:m.tvLabelScale,tvLabelDx:m.tvLabelDx,tvLabelDy:m.tvLabelDy});}}
+function appearance(d,m,session=state){const a={...dev(d,m.type)};if(d==='lighting'){if(m.vcolor&&['pir','occupancy'].includes(a.style))a.color=m.vcolor;return a;}
+ if(['tv','monitor','projector','screenfixed','screenmotor','apind','apout'].includes(m.type)){Object.assign(a,{direction:m.rot||0,mount:m.mount||(['tv','screenfixed'].includes(m.type)?'wall':'ceiling'),deviceWidth:m.deviceWidth??({tv:3.2,monitor:2.4,projector:1.55}[m.type]||4.5),deviceHeight:m.deviceHeight??({tv:1.5,monitor:1.1,projector:1}[m.type]||.35)});if(['tv','monitor'].includes(m.type)){const st=m.tvStatus||'confirmed';Object.assign(a,{color:m.tvColorOverride||session.disciplines[d].settings.tvTypeColors?.[st]||({future:'#8963b5',prewire:'#8995a4'}[st]||a.color),tvLabelText:m.tvLabelText||a.glyph,tvLabelSub:st==='future'?'FUTURE':st==='prewire'?'ROUGH-IN ONLY':'',tvLabelVisible:m.tvLabelVisible!==false,tvLabelScale:m.tvLabelScale,tvLabelDx:m.tvLabelDx,tvLabelDy:m.tvLabelDy});}}
  else if(m.type==='soundbar')Object.assign(a,{style:'soundbarSymbol',direction:m.rot||0,barLength:m.barLength,barThickness:m.barThickness});
  else Object.assign(a,{style:'speakerSymbol',symbolShape:m.mount==='wall'?'wall':m.symbolShape||'square'});return a;
 }
 function parts(svg,d,a,x,y,size){const p=S[d].iconParts(a,x,y,size);for(const q of p.polys)el('polygon',{points:q.pts.map(v=>v.join(',')).join(' '),fill:q.fill||'none',stroke:q.stroke||'none','stroke-width':q.sw||0},svg);for(const t of p.texts){const e=el('text',{x:t.x,y:t.y,fill:t.color,'font-size':t.size,'font-weight':800,'text-anchor':'middle'},svg);e.textContent=t.s;}}
+function geometryFor(d,m,session=state){const s=session.disciplines[d].settings;const scale=S[d].config.iconScale||1;const base=scale*Math.max(8,Math.min(26,.85*(s.calPtsPerFt||s.inchesPerFt*72||18)));return S[d].iconParts(appearance(d,m,session),m.x,m.y,base*(m.size||1));}
 function record(){undo.push(C.clone(state));if(undo.length>60)undo.shift();redo=[];}
 function history(from,to){if(!from.length||rendering)return;to.push(C.clone(state));const oldPage=state.page;state=from.pop();selected=null;placement=null;if(state.page!==oldPage)void openPage(false);else refresh();}
 const current=()=>selected&&state.disciplines[selected.d].markers.find(m=>m.id===selected.id);
@@ -27,11 +28,11 @@ function refresh(){const o=$('overlay');o.replaceChildren();for(const d of keys)
  const pal=$('palette');pal.replaceChildren();for(const t of allowed[state.active]){const b=document.createElement('button');b.classList.toggle('active',placement===t);const svg=el('svg',{viewBox:'-35 -35 100 70'},b);parts(svg,state.active,dev(state.active,t),0,0,['tv','monitor','projector','screenfixed','screenmotor'].includes(t)?12:23);const txt=document.createElement('span');txt.textContent=dev(state.active,t).label;b.append(txt);b.onclick=()=>{if(state.layers[state.active].locked)return say('Unlock active discipline first.');placement=t;selected=null;state.layers[state.active].visible=true;refresh();say('Placing '+txt.textContent);};pal.append(b);}
  const layers=$('layers');layers.replaceChildren();for(const d of keys){const row=document.createElement('div');row.className='grid';for(const k of ['visible','locked']){const l=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=state.layers[d][k];input.onchange=()=>{record();state.layers[d][k]=input.checked;if(selected?.d===d&&(!state.layers[d].visible||state.layers[d].locked))selected=null;if(d===state.active&&(!state.layers[d].visible||state.layers[d].locked))placement=null;refresh();};l.append(input,(k==='visible'?(d==='lighting'?' Lighting':' Devices'):' Lock'));row.append(l);}layers.append(row);}
 }
-function download(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function download(name,data){const blob=data instanceof Blob?data:new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function guard(fn){return async(...args)=>{try{await fn(...args);}catch(e){say(e.message||String(e));}};}
 $('start').onclick=()=>{if(!['localhost','127.0.0.1'].includes(location.hostname)&&!location.hostname.endsWith('.app.github.dev')){$('gateStatus').textContent='This pilot is limited to local or Codespaces testing.';return;}document.body.classList.add('ready');refresh();};
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-$('open').onclick=()=>$('pdfFile').click();$('pdfFile').onchange=guard(async e=>{const file=e.target.files[0];e.target.value='';if(!file||rendering)return;if(doc&&!confirm('Replace current drawing and unsaved work?'))return;const bytes=new Uint8Array(await file.arrayBuffer()),candidate=await pdfjsLib.getDocument({data:bytes.slice()}).promise;let identity;try{identity=C.identity({pdfName:file.name,...await AHTDrawingCompatibility.describe(candidate,bytes)});}catch(e){await candidate.destroy();throw e;}if(doc)await doc.destroy();doc=candidate;state=C.fresh();state.source=identity;undo=[];redo=[];selected=null;placement=null;$('name').textContent=file.name;$('page').replaceChildren();for(let i=1;i<=doc.numPages;i++)$('page').add(new Option('Page '+i,i));await openPage();say('Drawing opened. Choose a discipline and device.');});
+$('open').onclick=()=>$('pdfFile').click();$('pdfFile').onchange=guard(async e=>{const file=e.target.files[0];e.target.value='';if(!file||rendering||exporting)return;if(doc&&!confirm('Replace current drawing and unsaved work?'))return;const bytes=new Uint8Array(await file.arrayBuffer()),candidate=await pdfjsLib.getDocument({data:bytes.slice()}).promise;let identity;try{identity=C.identity({pdfName:file.name,...await AHTDrawingCompatibility.describe(candidate,bytes)});}catch(e){await candidate.destroy();throw e;}if(doc)await doc.destroy();doc=candidate;sourceBytes=bytes.slice();state=C.fresh();state.source=identity;undo=[];redo=[];selected=null;placement=null;$('name').textContent=file.name;$('page').replaceChildren();for(let i=1;i<=doc.numPages;i++)$('page').add(new Option('Page '+i,i));await openPage();say('Drawing opened. Choose a discipline and device.');});
 $('page').onchange=guard(async e=>{state.page=Number(e.target.value);selected=null;await openPage();});
 $('scale').onchange=()=>{record();const s=state.disciplines[state.active].settings;s.inchesPerFt=Number($('scale').value);s.calPtsPerFt=null;refresh();};
 for(const d of keys)$(d).onclick=()=>{state.active=d;placement=null;selected=null;refresh();say('Active: '+S[d].config.title);};
@@ -47,6 +48,29 @@ vp.addEventListener('wheel',e=>{e.preventDefault();const r=vp.getBoundingClientR
 $('fit').onclick=fit;$('plus').onclick=()=>zoomAt(1.25,vp.clientWidth/2,vp.clientHeight/2);$('minus').onclick=()=>zoomAt(.8,vp.clientWidth/2,vp.clientHeight/2);
 $('master').onclick=guard(()=>{C.identity(state.source);download(state.source.pdfName.replace(/\.pdf$/i,'')+' - Studio master.json',state);say('Master JSON saved.');});
 for(const [id,d] of [['exportLighting','lighting'],['exportDevices','devices']])$(id).onclick=guard(()=>{const work=C.exportDiscipline(state,d,allowed[d]);download(state.source.pdfName.replace(/\.pdf$/i,'')+' - '+C.TAGS[d]+' work.json',work);say('Discipline JSON saved.');});
-$('import').onclick=()=>$('workFile').click();$('workFile').onchange=guard(async e=>{const f=e.target.files[0];e.target.value='';if(!f||rendering)return;const work=JSON.parse(await f.text());let next;if(work.schema){next=C.importMaster(state,work,allowed);if(!confirm('Replace master session?'))return;}else{const imported=C.importDiscipline(state,work,allowed);if(!confirm('Replace only '+imported.discipline+' markups? Other disciplines will remain unchanged.'))return;next=imported.state;}record();const oldPage=state.page;state=next;selected=null;placement=null;if(oldPage!==state.page)await openPage();else refresh();say('JSON imported.');});
+$('import').onclick=()=>$('workFile').click();$('workFile').onchange=guard(async e=>{const f=e.target.files[0];e.target.value='';if(!f||rendering||exporting)return;const work=JSON.parse(await f.text());let next;if(work.schema){next=C.importMaster(state,work,allowed);if(!confirm('Replace master session?'))return;}else{const imported=C.importDiscipline(state,work,allowed);if(!confirm('Replace only '+imported.discipline+' markups? Other disciplines will remain unchanged.'))return;next=imported.state;}record();const oldPage=state.page;state=next;selected=null;placement=null;if(oldPage!==state.page)await openPage();else refresh();say('JSON imported.');});
+// Export settings are independent from editor visibility and are never silently applied to it.
+function exportOptions(){return Object.fromEntries(keys.map(d=>[d,{include:$('include_'+d).checked,visible:$('start_'+d).checked}]));}
+for(const d of keys)$('include_'+d).onchange=()=>{$('start_'+d).disabled=!$('include_'+d).checked;};
+$('exportAll').onclick=()=>{for(const d of keys){$('include_'+d).checked=true;$('start_'+d).checked=true;$('start_'+d).disabled=false;}};
+$('exportActive').onclick=()=>{for(const d of keys){$('include_'+d).checked=true;$('start_'+d).checked=d===state.active;$('start_'+d).disabled=false;}};
+$('exportScreen').onclick=()=>{for(const d of keys){$('include_'+d).checked=state.layers[d].visible;$('start_'+d).checked=state.layers[d].visible;$('start_'+d).disabled=!state.layers[d].visible;}};
+let exporting=false;
+async function exportPdf(options,layered,suffix){
+ if(rendering||exporting)throw Error('Finish the current operation first.');
+ if(!sourceBytes||!doc)throw Error('Open a PDF first.');
+ exporting=true;
+ const buttons=['pdfLayered','pdfFlat','pdfLighting','pdfDevices','open','import','page'];
+ buttons.forEach(id=>$(id).disabled=true);
+ const snapshot=C.clone(state),originalDoc=doc,originalBytes=sourceBytes;
+ try{say('Building PDF for all pages…');
+ const bytes=await StudioPDF.build({bytes:originalBytes,sourceDoc:originalDoc,state:snapshot,options,layered,allowed,partsFor:geometryFor});
+ download(snapshot.source.pdfName.replace(/\.pdf$/i,'')+' - '+suffix+'.pdf',new Blob([bytes],{type:'application/pdf'}));say('PDF export completed.');
+ }finally{exporting=false;buttons.forEach(id=>$(id).disabled=false);}
+}
+$('pdfLayered').onclick=guard(()=>exportPdf(exportOptions(),true,'Studio layered'));
+$('pdfFlat').onclick=guard(()=>exportPdf(exportOptions(),false,'Studio combined'));
+for(const [id,d] of [['pdfLighting','lighting'],['pdfDevices','devices']])$(id).onclick=guard(()=>exportPdf({[d]:{include:true,visible:true}},false,C.TAGS[d]));
+$('cleanPDF').onclick=guard(()=>{if(!sourceBytes)throw Error('Open a PDF first.');download(state.source.pdfName,new Blob([sourceBytes],{type:'application/pdf'}));});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){placement=null;selected=null;refresh();}});
 })();
