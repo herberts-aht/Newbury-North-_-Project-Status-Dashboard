@@ -752,6 +752,7 @@ function callGeom(m, wfn) {
 // AHT DEVICE LOCATIONS PILOT — added without replacing any original speaker IDs.
 CFG.devices.splice(CFG.devices.length-2,0,
   {key:'tv',label:'TV / Display',style:'avRectangle',color:'#304f94',fill:'#eef4ff',glyph:'TV',kind:'point',rotatable:true},
+  {key:'touchpanel',label:'Crestron Touch Panel',style:'avTouchPanel',color:'#286c89',fill:'#e4f5fa',glyph:'TP',kind:'point',rotatable:true},
   {key:'monitor',label:'Computer / Surveillance Monitor',style:'avMonitor',color:'#137d98',fill:'#effaff',glyph:'MON',kind:'point',rotatable:true},
   {key:'apind',label:'Indoor Wireless AP',style:'avAccessPoint',color:'#078b7e',fill:'#e6fcf6',glyph:'AP',preview:'circle',kind:'point',rotatable:true},
   {key:'apout',label:'Outdoor Wireless AP',style:'avAccessPoint',color:'#177969',fill:'#edfcf3',glyph:'AP',preview:'circle',kind:'point',rotatable:true},
@@ -776,8 +777,8 @@ function tvLabelSub(m){const status=tvStatusOf(m);return status==='future'?'FUTU
 function tvLabelScaleOf(m){const n=Number(m?.tvLabelScale);return Number.isFinite(n)&&n>0?Math.max(.4,Math.min(1.6,n)):1;}
 function normalizedTvColors(c){const result={...TV_DEFAULT_COLORS};Object.keys(result).forEach(k=>{if(validTvColor(c?.[k]))result[k]=c[k];});return result;}
 const isAccessPoint = d => !!d && ['apind','apout'].includes(d.key);
-const isAVDevice = d => !!d && ['tv','monitor','apind','apout','projector','screenfixed','screenmotor'].includes(d.key);
-const isWideDevice = d => !!d && ['tv','monitor','projector','screenfixed','screenmotor'].includes(d.key);
+const isAVDevice = d => !!d && ['tv','touchpanel','monitor','apind','apout','projector','screenfixed','screenmotor'].includes(d.key);
+const isWideDevice = d => !!d && ['tv','touchpanel','monitor','projector','screenfixed','screenmotor'].includes(d.key);
 const isPlaceableDevice = d => isSpeaker(d) || isAVDevice(d);
 const isRotatableDevice = m => isAVDevice(DEV[m?.type]);
 // The original AHT speaker-tool keys are intentionally retained for saved-work compatibility.
@@ -902,7 +903,7 @@ function previewSpec(dev, m) {
 }
 function actualDev(dev, m) {
   if(isAVDevice(dev)) {
-    const appearance={direction:m?.rot||0,deviceWidth:m?.deviceWidth??(dev.key==='tv'?3.2:dev.key==='monitor'?2.4:dev.key==='projector'?1.55:4.5),deviceHeight:m?.deviceHeight??(dev.key==='tv'?1.5:dev.key==='monitor'?1.1:dev.key==='projector'?1.0:.35),mount:mountOf(m)};
+    const appearance={direction:m?.rot||0,deviceWidth:m?.deviceWidth??(dev.key==='touchpanel'?1.4:dev.key==='tv'?3.2:dev.key==='monitor'?2.4:dev.key==='projector'?1.55:4.5),deviceHeight:m?.deviceHeight??(dev.key==='touchpanel'?.8:dev.key==='tv'?1.5:dev.key==='monitor'?1.1:dev.key==='projector'?1.0:.35),mount:mountOf(m)};
     if(isDisplayDevice(dev) && m){Object.assign(appearance,{color:tvColorOf(m),tvLabelText:tvLabelMain(m),tvLabelSub:tvLabelSub(m),tvLabelScale:tvLabelScaleOf(m),tvLabelVisible:m.tvLabelVisible!==false,tvLabelDx:Number(m.tvLabelDx)||0,tvLabelDy:Number(m.tvLabelDy)||0,markerId:m.id});}
     return Object.assign({},dev,appearance);
   }
@@ -981,7 +982,7 @@ function iconParts(dev, cx, cy, d) {
   const lines = dev.glyph ? String(dev.glyph).split('\n') : [];
   const put = (color, fs, dx) => { const n = lines.length; lines.forEach((ln, i) => { const f = fs * (n > 1 ? 0.72 : 1) * (ln.length <= 2 ? 1 : ln.length === 3 ? 0.74 : 0.52); P.texts.push({ s: ln, x: cx + (dx || 0), y: cy + f * 0.35 + (n > 1 ? (i - (n - 1) / 2) * fs * 0.62 : 0), size: f, color }); }); };
   const st = dev.style || 'fill';
-  if (['avRectangle','avMonitor','avScreen','avProjector','avAccessPoint'].includes(st)) {
+  if (['avRectangle','avMonitor','avScreen','avProjector','avAccessPoint','avTouchPanel'].includes(st)) {
     const ang=(Number(dev.direction)||0)*Math.PI/180, ca=Math.cos(ang),sa=Math.sin(ang);
     const rotate=(x,y)=>[cx+x*ca-y*sa,cy+x*sa+y*ca];
     const rectangle=(w,h)=>[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]].map(([x,y])=>rotate(x,y));
@@ -999,7 +1000,10 @@ function iconParts(dev, cx, cy, d) {
     } else {
       const w=d*Math.max(1,Number(dev.deviceWidth)||3),h=d*Math.max(.2,Number(dev.deviceHeight)||1);
       P.polys.push({pts:rectangle(w,h),fill:dev.fill||'#fff',stroke:dev.color,sw:Math.max(sw,d*.075)});
-      if(st==='avRectangle'||st==='avMonitor'){
+      if(st==='avTouchPanel'){
+        P.polys.push({pts:rectangle(w*.83,h*.74),fill:'#c4e3ef',stroke:dev.color,sw:d*.035});
+        P.texts.push({s:'TP',x:cx,y:cy+d*.16,size:Math.min(d*.46,h*.42),color:dev.color});
+      } else if(st==='avRectangle'||st==='avMonitor'){
         P.polys.push({pts:rectangle(w*.93,h*.77),fill:st==='avMonitor'?'#e4f5fa':'#d8e8fc',stroke:dev.color,sw:d*.035});
         if(st==='avMonitor'){
           // A dedicated device footprint: desktop stand or a compact wall bracket.
@@ -1143,6 +1147,7 @@ const indoorMounts=[['ceiling','In-ceiling'],['wall','In-wall / on-wall']];
 const landscapeMounts=[['in-ground','In-ground'],['on-ground','On-ground'],['wall','Wall-mounted']];
 const soundbarMounts=[['wall','In-wall / on-wall']];
 const avMountOptions={
+ touchpanel:[['wall','Wall-mounted'],['table','Tabletop']],
  tv:[['wall','Wall / angled wall']],
  monitor:[['table','Desktop / tabletop'],['wall','Wall-mounted']],
  apind:[['ceiling','In-ceiling'],['wall','Wall-mounted']],
@@ -1799,7 +1804,7 @@ $('viewport').addEventListener('pointerdown', e => {
     if (dev.kind === 'line') {
       if (!pendingLine) { pendingLine = { x: pt[0], y: pt[1] }; banner('Click the end point'); }
       else { pushUndo(); const m = { id: nextId++, page: pageNum, type: tool, x: pendingLine.x, y: pendingLine.y, x2: pt[0], y2: pt[1], note: roomForChange() }; markers.push(m); pendingLine = null; sel = new Set([m.id]); if (!$('placeMultiple').checked) setTool(null); else banner('Placing: ' + dev.label + ' — click start, then end (Esc to stop)'); drawRubber(null); refresh(); openChangeDetails(m.id); }
-    } else { pushUndo(); const m = { id: nextId++, page: pageNum, type: tool, x: pt[0], y: pt[1], rot: 0, note: roomForChange() }; if(isPlaceableDevice(dev)){m.mount=$('placeMount').value; m.symbolShape=$('placeShape').value; m.fov=120; m.showRange=(isSpeaker(dev)||isAccessPoint(dev))&&$('placeCoverage').checked; if(isSoundbar(dev)){m.barLength=+$('placeBarLength').value;m.barThickness=.46;} if(isAccessPoint(dev)){m.wifiRings=[2,3.2,4.5];m.wifiAngle=180;} if(isWideDevice(dev)){m.deviceWidth=dev.key==='tv'?3.2:dev.key==='monitor'?2.4:dev.key==='projector'?1.55:4.5;m.deviceHeight=dev.key==='tv'?1.5:dev.key==='monitor'?1.1:dev.key==='projector'?1.0:.35;} } markers.push(m); sel = new Set([m.id]); if (!$('placeMultiple').checked) setTool(null); refresh(); if (isPlaceableDevice(dev)) startDeviceSizing(m); else openChangeDetails(m.id); }
+    } else { pushUndo(); const m = { id: nextId++, page: pageNum, type: tool, x: pt[0], y: pt[1], rot: 0, note: roomForChange() }; if(isPlaceableDevice(dev)){m.mount=$('placeMount').value; m.symbolShape=$('placeShape').value; m.fov=120; m.showRange=(isSpeaker(dev)||isAccessPoint(dev))&&$('placeCoverage').checked; if(isSoundbar(dev)){m.barLength=+$('placeBarLength').value;m.barThickness=.46;} if(isAccessPoint(dev)){m.wifiRings=[2,3.2,4.5];m.wifiAngle=180;} if(isWideDevice(dev)){m.deviceWidth=dev.key==='touchpanel'?1.4:dev.key==='tv'?3.2:dev.key==='monitor'?2.4:dev.key==='projector'?1.55:4.5;m.deviceHeight=dev.key==='touchpanel'?.8:dev.key==='tv'?1.5:dev.key==='monitor'?1.1:dev.key==='projector'?1.0:.35;} } markers.push(m); sel = new Set([m.id]); if (!$('placeMultiple').checked) setTool(null); refresh(); if (isPlaceableDevice(dev)) startDeviceSizing(m); else openChangeDetails(m.id); }
     return;
   }
   if (hitId !== null) {
@@ -2000,8 +2005,8 @@ $('ahtXlsxBtn').onclick = async () => {
 
 // ---------- export marked-up PDF ----------
 function hexRgb(h, PDFLib) { const n = parseInt(h.slice(1), 16); return PDFLib.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
-const disciplineLayers=[{"id":"tv_confirmed","name":"Confirmed TVs"},{"id":"tv_future","name":"Future TVs"},{"id":"tv_prewire","name":"Rough-in TVs"},{"id":"monitors","name":"Monitors"},{"id":"speakers","name":"Speakers"},{"id":"subs","name":"Subwoofers"},{"id":"outdoor_audio","name":"Outdoor Audio"},{"id":"soundbars","name":"Soundbars"},{"id":"wifi","name":"Wi-Fi Access Points"},{"id":"theater","name":"Theater"},{"id":"coverage","name":"Illustrative Coverage"},{"id":"notes","name":"Notes & Changes"},{"id":"areas","name":"Design Areas"},{"id":"key","name":"Drawing Key - Combined"}];
-const disciplineLayerFor=m=>m.type==='tv'?'tv_'+tvStatusOf(m):({monitor:'monitors',speaker:'speakers',invspk:'speakers',sub:'subs',landspk:'outdoor_audio',landsub:'outdoor_audio',soundbar:'soundbars',apind:'wifi',apout:'wifi',projector:'theater',screenfixed:'theater',screenmotor:'theater'})[m.type]||'notes';
+const disciplineLayers=[{"id":"tv_confirmed","name":"Confirmed TVs"},{"id":"tv_future","name":"Future TVs"},{"id":"tv_prewire","name":"Rough-in TVs"},{"id":"touchpanels","name":"Touch Panels"},{"id":"monitors","name":"Monitors"},{"id":"speakers","name":"Speakers"},{"id":"subs","name":"Subwoofers"},{"id":"outdoor_audio","name":"Outdoor Audio"},{"id":"soundbars","name":"Soundbars"},{"id":"wifi","name":"Wi-Fi Access Points"},{"id":"theater","name":"Theater"},{"id":"coverage","name":"Illustrative Coverage"},{"id":"notes","name":"Notes & Changes"},{"id":"areas","name":"Design Areas"},{"id":"key","name":"Drawing Key - Combined"}];
+const disciplineLayerFor=m=>m.type==='tv'?'tv_'+tvStatusOf(m):({touchpanel:'touchpanels',monitor:'monitors',speaker:'speakers',invspk:'speakers',sub:'subs',landspk:'outdoor_audio',landsub:'outdoor_audio',soundbar:'soundbars',apind:'wifi',apout:'wifi',projector:'theater',screenfixed:'theater',screenmotor:'theater'})[m.type]||'notes';
 $('pdfBtn').onclick=()=>exportDisciplinePdf();
 async function exportDisciplinePdf(settings=null){
  if(settings&&!await window.AHTDisciplineLayeredExport.authorized()){status('System Owner verification required.');return false;}
