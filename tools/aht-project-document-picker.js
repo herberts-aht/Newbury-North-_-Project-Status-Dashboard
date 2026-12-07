@@ -231,7 +231,7 @@
     ui.list.replaceChildren(el('div','aht-doc-loading',message));
   }
   async function graph(path) {
-    ensureCurrentAuthorization();
+    ensureCurrentAuthorization();await verifyStudio(session.editor);ensureCurrentAuthorization();
     return provider().graph(path);
   }
   // The Graph /children endpoint normally returns items in the requested folder.
@@ -532,6 +532,8 @@
       if(token===session.generation) showStatus(error.message||error,true);
     } finally { if(token===session.generation) busy(false); }
   }
+  function studioFrame(win){try{return new URL(win.location.href).pathname.endsWith('/tools/AHT_integrated_design_studio_pilot.html');}catch(_){return false;}}
+  async function verifyStudio(win){if(!studioFrame(win))return;const bridge=window.AHTStudioPilotBridge;if(!bridge||await bridge.available(win)!==true)throw Error('Studio owner authorization unavailable.');}
   async function openForEditor(win,request=null,revision=null) {
     if(!hasEditorAccess()) { window.alert('SharePoint documents are available to authorized Editors and Administrators only.'); return false; }
     const frame=document.querySelector('#aht-tools-hub [data-aht-hub-frame]');
@@ -539,6 +541,7 @@
       window.alert('Open this PDF tool through the dashboard first.'); return false;
     }
     if(writing||saveRequest)return false;
+    try{await verifyStudio(win);}catch(e){window.alert(e.message);return false;}
     buildUI();saveRequest=request;revisionTool=revision;
     text(ui.heading,request?'Save Drawing Revision to SharePoint':revision?'Open Saved Drawing Revision':'Open a SharePoint Drawing');
     text(ui.subtitle,request?'Choose a verified project folder for this new revision package.':revision?'Choose a project, then browse or search for saved '+revision+' revisions.':'Choose an assigned project, then browse its PDFs.');
@@ -579,7 +582,7 @@
     }catch(e){console.warn('Remembered destination unavailable',e);}
   }
   async function graphWrite(path,body){
-    ensureCurrentAuthorization();const access=await provider().getAccessToken();ensureCurrentAuthorization();
+    ensureCurrentAuthorization();await verifyStudio(session.editor);const access=await provider().getAccessToken();ensureCurrentAuthorization();
     const res=await fetch(ROOT_SITE+path.replace(/^\//,''),{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify(body)});
     const result=await res.json().catch(()=>({}));if(!res.ok)throw Error('SharePoint '+res.status+': '+(result.error?.message||res.statusText));return result;
   }
@@ -592,7 +595,7 @@
     const chunk=10*1024*1024;
     let result;
     for(let offset=0;offset<file.blob.size;offset+=chunk){
-      ensureCurrentAuthorization();const end=Math.min(offset+chunk,file.blob.size);
+      ensureCurrentAuthorization();await verifyStudio(session.editor);ensureCurrentAuthorization();const end=Math.min(offset+chunk,file.blob.size);
       const res=await fetch(url.href,{method:'PUT',headers:{'Content-Range':'bytes '+offset+'-'+(end-1)+'/'+file.blob.size},body:file.blob.slice(offset,end)});
       result=await res.json().catch(()=>({}));if(!res.ok)throw Error('Upload failed for '+file.name+' ('+res.status+'): '+(result.error?.message||res.statusText));
       if(end<file.blob.size&&res.status!==202)throw Error('Unexpected upload response for '+file.name);
@@ -632,7 +635,7 @@
  }
  async function fetchRevisionFile(item,limit=MAX_FILE_BYTES){
  ensureCurrentAuthorization();if(!item?.id||!item.file||item.remoteItem||Number(item.size)>limit)throw Error('Invalid or oversized revision file.');
- const token=await provider().getAccessToken();ensureCurrentAuthorization();
+ await verifyStudio(session.editor);const token=await provider().getAccessToken();ensureCurrentAuthorization();
  const response=await fetch(ROOT_SITE+'drives/'+encodeURIComponent(session.drive.id)+'/items/'+encodeURIComponent(item.id)+'/content',{headers:{Authorization:'Bearer '+token}});
  if(!response.ok)throw Error('SharePoint download failed ('+response.status+').');const buffer=await response.arrayBuffer();if(buffer.byteLength>limit)throw Error('Revision file exceeds download limit.');return buffer;
  }

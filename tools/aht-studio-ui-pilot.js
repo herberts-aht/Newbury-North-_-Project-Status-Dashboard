@@ -66,11 +66,14 @@ async function refreshHost(){const bridge=hostBridge();let ok=false;try{ok=!!bri
 function requireHost(){const b=hostBridge();if(!b)throw Error('SharePoint requires the authorized Studio dashboard host.');return b;}
 $('openCloudDrawing').onclick=guard(async()=>{if(!await refreshHost())throw Error('SharePoint host not authorized.');if(doc&&!confirm('Replace the current drawing and unsaved work?'))return;await requireHost().openDrawing(window);});
 $('openCloudRevision').onclick=guard(async()=>{if(!await refreshHost())throw Error('SharePoint host not authorized.');await requireHost().openRevision(window);});
-$('start').onclick=()=>{if(!['localhost','127.0.0.1'].includes(location.hostname)&&!location.hostname.endsWith('.app.github.dev')){$('gateStatus').textContent='This pilot is limited to local or Codespaces testing.';return;}document.body.classList.add('ready');refresh();void refreshHost();};
+const localTest=()=>window.parent===window&&(['localhost','127.0.0.1'].includes(location.hostname)||location.hostname.endsWith('.app.github.dev'));
+async function checkEditor(){if(localTest())return true;return await refreshHost();}
+$('start').onclick=guard(async()=>{if(!await checkEditor()){$('gateStatus').textContent='Studio access denied or pilot disabled. Open from the authorized dashboard.';return;}document.body.classList.add('ready');refresh();void refreshHost();});
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 // Verify the source and master before replacing the current session.
 let opening=false;
 async function loadSource(file,work=null){
+ if(!await checkEditor())throw Error('Studio access denied.');
  if(rendering||exporting||opening)throw Error('Finish the current operation first.');
  opening=true;let candidate=null;
  try{

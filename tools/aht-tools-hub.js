@@ -23,6 +23,7 @@
     devices: {name: 'Device Locations', path: 'tools/AHT_device_locations_pilot_v1.html?v=20261129-fileflow5'},
     wifi: {name: 'Wi-Fi Heat Map', path: 'tools/AHT_wifi_heatmap_pilot_v1.html?v=20261129-fileflow5'},
     access: {name: 'Access Control', path: 'tools/AHT_access_workflow_pilot_v3.html?v=20261129-fileflow5'},
+    studio: {name: 'Integrated Design Studio — private pilot', path: 'tools/AHT_integrated_design_studio_pilot.html?v=20261206-studio18'},
     labels: {name: 'Wire Label Printer', path: 'tools/AHT_Wire_Label_Print_Tool.html?v=20261030-label-sharepoint-v1'},
     forms: {name: 'Project Forms', path: 'tools/aht-project-forms.html'}
   });
@@ -124,13 +125,15 @@
       ? 'Leave Project Forms? Any unsaved ticket changes will be lost. Download a preview PDF if needed.'
       : 'Before leaving this tool, export your marked-up PDF and save your work (JSON), if needed. Any unsaved edits will be lost. Continue?');
   }
-  function openTool(key) {
+  let openingStudio=false;
+  async function openTool(key) {
     if (!canOpenToolHub()) {
       window.alert('Tools & Utilities is available to Editors, Project Admins, and Admins.');
       return;
     }
     if (!Object.prototype.hasOwnProperty.call(tools, key)) return;
     if (window.AHTToolAccess && !window.AHTToolAccess.canOpen(key)) { window.alert("You do not have access to this tool."); return; }
+    if(key==='studio'){if(openingStudio)return;openingStudio=true;try{if(!window.StudioPilotHost||!window.AHTStudioAccess||!await window.AHTStudioAccess.check({interactive:true})){window.alert('Studio pilot is not enabled for this signed-in account.');return;}window.AHTStudioPilotBridge=window.StudioPilotHost.install({frame,authorize:async()=>current==='studio'&&await window.AHTStudioAccess.check(),picker:window.AHTProjectDocumentPicker});}catch(_){window.alert('Studio authorization unavailable.');return;}finally{openingStudio=false;}}
     if (current && current !== key && !confirmClose()) return;
     if (current === key) return;
     current = key;
@@ -164,7 +167,7 @@
     // All approved markup editors are same-origin local HTML pages.
     // Use the editor's existing Fit button; do not reset annotations or change zoom logic.
     try {
-      const fit = frame.contentDocument && frame.contentDocument.getElementById('zFit');
+      const fit = frame.contentDocument && frame.contentDocument.getElementById(current==='studio'?'fit':'zFit');
       if (fit) fit.click();
     } catch (err) {
       // If the embedded tool is not ready, its own Fit control remains available.
