@@ -7,7 +7,7 @@ if(!C){$('status').textContent='Could not load Wi-Fi coverage geometry.';return;
 const state={devices:[],walls:[],poles:[],markups:[],nextId:1,showCoverage:true,opacity:.65,scaleInch:.125,showPoles:true,showWalls:true,viewRadio:'combined'};
 let drawingIdentity={};
 let pdfDoc=null,pdfBytes=null,pdfName='',pdfHash='',pageNum=1,vp=null,zoom=1,tx=0,ty=0,selected=null,tool='select',pendingWall=null,drag=null,pendingLoad=null;
-let bulkMode=false,markupStart=null;
+let bulkMode=false,markupStart=null,pendingMarkupTip=null,markupEditing=false;
 const selectedKeys=new Set();
 let bulkGuideStage=null,bulkGuideX=80,bulkGuideY=100;
 let copied=null,copyCount=0,contextPoint=null;
@@ -60,9 +60,14 @@ function title(parent,s){el('title',{},parent).textContent=s;}
 function clamp(v,a,b){return C.clamp(v,a,b);}
 const shapeName=shape=>({line:'line',rect:'rectangle',ellipse:'circle/oval',polyline:'freeform line',polygon:'closed freeform area'})[shape]||'obstruction';
 const isFreeform=shape=>shape==='polyline'||shape==='polygon';
-const markupColors={add:'#167c48',remove:'#bd3434',move:'#1969a0',note:'#4a5570',arrow:'#1969a0',line:'#1969a0'};
-const markupColor=m=>markupColors[m.kind]||markupColors.note;
-const markupLabel=m=>({add:'Add',remove:'Remove',move:'Move',note:'Note',arrow:'Arrow',line:'Line'})[m.kind]||'Note';
+const markupColors={add:'#39ff14',remove:'#e00000',move:'#fff200',note:'#c52b2b',arrow:'#c52b2b',area:'#e0262e',line:'#1969a0'};
+const markupColor=m=>m.color||markupColors[m.kind]||markupColors.note;
+const markupLabel=m=>({add:'ADDED device',remove:'REMOVE existing',move:'Relocate existing',note:'Arrow Note',arrow:'Arrow Note',area:'Area / text callout',line:'Line'})[m.kind]||'Arrow Note';
+const isMarkupNote=m=>m.kind==='note'||m.kind==='arrow';
+const markupTips=m=>[[m.x,m.y],...(m.extraTips||[])];
+function markupGeom(m,view=vp){const area=m.kind==='area',fs=Math.max(8,Math.max(view.width,view.height)/210)*(Number(m.fs)||1),lines=String(m.note||'NOTE').split(/\r?\n/).slice(0,15),lh=fs*1.25,w=Math.max(fs*3,...lines.map(t=>t.length*fs*.62))+fs,h=lines.length*lh+fs*.6,lx=area?(m.lx??(m.x+m.x2)/2):(m.x2??m.x+fs*12),ly=area?(m.ly??Math.min(m.y,m.y2)-h):(m.y2??m.y-fs*5);return {fs,lines,lh,w,h,lx,ly,bx:lx-w/2,by:ly-h/2,base:i=>ly-h/2+fs*.95+i*lh};}
+function markupLeader(g,tip){const dx=tip[0]-g.lx,dy=tip[1]-g.ly,f=Math.max(Math.abs(dx)/(g.w/2),Math.abs(dy)/(g.h/2),1);return [g.lx+dx/f,g.ly+dy/f];}
+function markupArrow(g,tip,m){const start=markupLeader(g,tip),a=Math.atan2(tip[1]-start[1],tip[0]-start[0]),head=g.fs*.65*(m.headSize||1);return {start,points:[tip,[tip[0]-head*Math.cos(a-.48),tip[1]-head*Math.sin(a-.48)],[tip[0]-head*Math.cos(a+.48),tip[1]-head*Math.sin(a+.48)]]};}
 const wifiKeyName=m=>m.type==='markup'?markupLabel(m):m.type==='ap'?'Wi-Fi Access Point':m.type==='pole3'?`CCTV Pole (${m.heads?.length||0} heads)`:
   `${m.note||'Wi-Fi'} obstruction (${shapeName(m.shape||'line')})`;
 const wifiKeyVariant=m=>m.type==='markup'?'wifi:markup:'+m.kind:m.type==='ap'?'wifi:ap':m.type==='pole3'?
@@ -72,7 +77,7 @@ const wifiKeyDevice=m=>m.type==='markup'?{kind:'wifi-markup',color:markupColor(m
   {kind:'wifi-pole',color:'#4c5964',headKinds:(m.heads||[]).map(h=>h.kind||'cam')}:
   {kind:'wifi-obstruction',color:obstructionColor(m),shape:m.shape||'line'};
 function wifiKeySvgIcon(dev,x,y,size,group){const s=size*.5,color=dev.color||'#1b6698';
-  if(dev.kind==='wifi-markup'){text(group,({add:'+',remove:'×',move:'→',note:'N',arrow:'→',line:'—'})[dev.markupKind]||'N',x-s*.5,y+s*.45,size*.8,color);}
+  if(dev.kind==='wifi-markup'){if(['add','remove'].includes(dev.markupKind)){circle(group,x,y,s*.72,'none',color,Math.max(1,size*.1));if(dev.markupKind==='remove'){line(group,x-s*.4,y-s*.4,x+s*.4,y+s*.4,color,1.5);line(group,x+s*.4,y-s*.4,x-s*.4,y+s*.4,color,1.5);}}else text(group,({move:'→',note:'↗',area:'□',arrow:'↗',line:'—'})[dev.markupKind]||'↗',x-s*.5,y+s*.45,size*.8,color);}
   else if(dev.kind==='wifi-ap'){
     circle(group,x,y,s*.7,'#eaf6fd',color,Math.max(1,size*.09));circle(group,x,y,s*.2,color,'none',0);
     for(const r of [.55,.85])el('path',{d:`M ${x-r*s} ${y-s*.22} Q ${x} ${y-r*s*1.7} ${x+r*s} ${y-s*.22}`,
@@ -261,9 +266,13 @@ function drawOverlay(){if(!vp)return;const root=$('wifiAnnotationScene');root.re
     text(g,ap.name||'AP',ap.x+13*size,ap.y-8*size,Math.max(9,10/zoom),'#20486c');
     title(g,[ap.name,ap.kind,ap.radioMode==='2.4'?'2.4 GHz':ap.radioMode==='5'?'5 GHz':'2.4 + 5 GHz',ap.make,ap.model,ap.note].filter(Boolean).join(' · '));
   });
-  state.markups.filter(onPage).forEach(m=>{const g=el('g',{'data-markup':m.id,style:'cursor:move'},root),color=markupColor(m),active=isSelected('markup',m.id);const end=m.x2!==undefined?[m.x2,m.y2]:null;
-    if(end){line(g,m.x,m.y,...end,color,2.4);const a=Math.atan2(end[1]-m.y,end[0]-m.x);if(m.kind!=='line')for(const d of [-.5,.5])line(g,...end,end[0]-10*Math.cos(a+d),end[1]-10*Math.sin(a+d),color,2.4);line(g,m.x,m.y,...end,'transparent',14);}else{circle(g,m.x,m.y,10,'#fff',color,2);text(g,({add:'+',remove:'×',note:'N'})[m.kind]||'N',m.x-5,m.y+5,15,color);}
-    if(active)circle(g,m.x,m.y,13,'none','#e5a023',2);if(m.note)text(g,m.note,(end?.[0]??m.x)+12,(end?.[1]??m.y)-8,12,color);title(g,markupLabel(m)+' '+(m.note||''));});
+  state.markups.filter(onPage).forEach(m=>{const g=el('g',{'data-markup':m.id,style:'cursor:move'},root),color=markupColor(m),active=isSelected('markup',m.id),end=m.x2!==undefined?[m.x2,m.y2]:null,r=Math.max(8,Math.max(vp.width,vp.height)/210);
+    const handle=(x,y,key)=>{const n=circle(g,x,y,Math.max(5,6/zoom),active?'#fff200':'transparent',active?color:'transparent',1);n.setAttribute('data-markup-handle',key);n.style.cursor='move';};
+    if(isMarkupNote(m)||m.kind==='area'){const G=markupGeom(m),stroke=Math.max(1.2,r*.13)*(m.lineSize||1);if(m.kind==='area'){const x=Math.min(m.x,m.x2),y=Math.min(m.y,m.y2),width=Math.abs(m.x2-m.x),height=Math.abs(m.y2-m.y);el('rect',{x,y,width,height,fill:color,'fill-opacity':m.shade??.12,stroke:color,'stroke-width':stroke,'stroke-dasharray':'6 4'},g);line(g,G.lx,G.ly,(m.x+m.x2)/2,(m.y+m.y2)/2,color,stroke);if(active)[[m.x,m.y,'c0'],[m.x2,m.y,'c1'],[m.x2,m.y2,'c2'],[m.x,m.y2,'c3']].forEach(t=>handle(...t));}else markupTips(m).forEach((tip,i)=>{const A=markupArrow(G,tip,m);line(g,...A.start,...tip,'transparent',14);line(g,...A.start,...tip,color,stroke);el('polygon',{points:A.points.map(p=>p.join(',')).join(' '),fill:color},g);handle(...tip,'tip'+i);});
+    el('rect',{x:G.bx,y:G.by,width:G.w,height:G.h,rx:G.fs*.14,fill:m.fillColor||'#fff','fill-opacity':m.fillOpacity??.95,stroke:active?'#e0a900':color,'stroke-width':stroke,'data-markup-handle':'label'},g);G.lines.forEach((t,i)=>{const n=text(g,t,G.lx,G.base(i),G.fs,m.textColor||color);n.setAttribute('text-anchor','middle');});}
+    else if(m.kind==='move'&&end){line(g,m.x,m.y,...end,color,3);const A=markupArrow({lx:m.x,ly:m.y,w:1,h:1,fs:r},end,m);el('polygon',{points:A.points.map(p=>p.join(',')).join(' '),fill:color,stroke:'#9a8500'},g);circle(g,m.x,m.y,r*.55,'none',color,2.5);if(active){handle(m.x,m.y,'tip0');handle(...end,'label');}}
+    else if(end)line(g,m.x,m.y,...end,color,2.4);else{circle(g,m.x,m.y,r*.65,'transparent',color,2.4);if(m.kind==='remove'){line(g,m.x-r*.4,m.y-r*.4,m.x+r*.4,m.y+r*.4,color,2);line(g,m.x+r*.4,m.y-r*.4,m.x-r*.4,m.y+r*.4,color,2);}if(active)circle(g,m.x,m.y,r*.85,'none','#e5a023',1.4);}
+    title(g,markupLabel(m));});
   if(markupStart)circle(root,...markupStart,6,'#fff','#1969a0',2);
   if(pendingWall){const a=pendingWall.start,b=pendingWall.end||a,shape=pendingWall.shape;
     const points=isFreeform(shape)?[...pendingWall.points,b]:C.obstructionOutline({shape,x:a[0],y:a[1],x2:b[0],y2:b[1]});
@@ -300,7 +309,7 @@ function syncApRangeFields(ap){const radio=apEditRadio(ap);
 }
 function syncSelection(){const count=selectedItems().length,multiple=count>1,ap=multiple?null:selectedAp(),w=multiple?null:selectedWall(),pole=multiple?null:selectedPole();
   $('bulkSelectionCount').textContent=count?`${count} item${count===1?'':'s'} selected${multiple?' · drag one selected item to move all':''}`:'No items selected';
-  const mark=count===1&&selected?.kind==='markup'?itemForSelection():null;$('markupFields').hidden=!mark;if(mark)$('markupText').value=mark.note||'';
+  const mark=count===1&&selected?.kind==='markup'?itemForSelection():null,callout=mark&&(isMarkupNote(mark)||mark.kind==='area');$('markupFields').hidden=!callout;if(callout){$('markupText').value=mark.note||'NOTE';$('markupColor').value=markupColor(mark);$('markupTextColor').value=mark.textColor||markupColor(mark);$('markupFill').value=mark.fillColor||'#ffffff';$('markupFs').value=(mark.fs||1)*100;$('markupOpacity').value=(mark.fillOpacity??.95)*100;$('markupLineSize').value=(mark.lineSize||1)*100;$('markupHeadSize').value=(mark.headSize||1)*100;$('markupShade').value=(mark.shade??.12)*100;$('markupArrowOptions').hidden=!isMarkupNote(mark);$('markupAreaOptions').hidden=mark.kind!=='area';$('markupTipSelect').replaceChildren(...markupTips(mark).map((_,i)=>{const o=document.createElement('option');o.value=i;o.textContent='Arrow '+(i+1);return o;}));$('markupRemoveTip').disabled=markupTips(mark).length<=1;}
   $('selectedFields').hidden=!ap;$('wallFields').hidden=!w;$('poleFields').hidden=!pole;
   $('obstructionClosedModeRow').hidden=!w||!isFreeform(w.shape);
   $('selectionHelp').hidden=!!ap;$('selectionHelp').textContent=multiple?`${count} items selected. Drag one to move the group, or Copy, Paste, Delete, or use arrow keys. Clear the selection to edit one AP.`:pole?'A CCTV pole is selected. Use its panel in step 5 to edit or remove it.':w?'An obstruction is selected. Use its panel in step 4.':'Select an AP on the drawing to edit its shape and settings.';
@@ -318,7 +327,7 @@ function syncSelection(){const count=selectedItems().length,multiple=count>1,ap=
   updateUndo();
   updateBulkGuide();
 }
-async function renderPage(){if(!pdfDoc)return;markupStart=null;resetSharp();const page=await pdfDoc.getPage(pageNum);vp=page.getViewport({scale:1});
+async function renderPage(){if(!pdfDoc)return;markupStart=null;pendingMarkupTip=null;resetSharp();const page=await pdfDoc.getPage(pageNum);vp=page.getViewport({scale:1});
   for(const c of [$('planCanvas'),$('heatCanvas')]){c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);c.style.width=vp.width+'px';c.style.height=vp.height+'px';}
   $('stage').style.width=vp.width+'px';$('stage').style.height=vp.height+'px';
   $('overlay').removeAttribute('viewBox');$('overlay').removeAttribute('width');$('overlay').removeAttribute('height');
@@ -411,7 +420,7 @@ function copySelected(){const items=selectedItems();if(!pdfDoc||!items.length){s
     Math.min(...entries.flatMap(({kind,item})=>kind==='wall'?C.obstructionOutline(item).map(p=>p[1]):[item.y]))];
   copied={entries,anchor,pdfName,page:pageNum,width:vp.width,height:vp.height};copyCount=0;updateUndo();
   status(`Copied ${entries.length} item${entries.length===1?'':'s'}. Choose Paste or right-click a destination.`);return true;}
-function translateObstruction(w,dx,dy){w.x+=dx;w.y+=dy;
+function translateObstruction(w,dx,dy){w.x+=dx;w.y+=dy;if(Number.isFinite(w.lx)){w.lx+=dx;w.ly+=dy;}if(Array.isArray(w.extraTips))w.extraTips=w.extraTips.map(p=>[p[0]+dx,p[1]+dy]);
   if(w.x2!==undefined){w.x2+=dx;w.y2+=dy;}
   if(Array.isArray(w.points))w.points=w.points.map(p=>[p[0]+dx,p[1]+dy]);}
 function pasteCopied(at=null){if(!copied||!pdfDoc||!vp){status('Copy an existing item before pasting.');return false;}
@@ -421,7 +430,7 @@ function pasteCopied(at=null){if(!copied||!pdfDoc||!vp){status('Copy an existing
   remember();clearSelected();
   for(const {kind,item} of copied.entries){const m=JSON.parse(JSON.stringify(item));
     m.x*=sx;m.y*=sy;if(m.x2!==undefined){m.x2*=sx;m.y2*=sy;}
-    if(Array.isArray(m.points))m.points=m.points.map(p=>[p[0]*sx,p[1]*sy]);
+    if(Array.isArray(m.points))m.points=m.points.map(p=>[p[0]*sx,p[1]*sy]);if(Number.isFinite(m.lx)){m.lx*=sx;m.ly*=sy;}if(Array.isArray(m.extraTips))m.extraTips=m.extraTips.map(p=>[p[0]*sx,p[1]*sy]);
     if(kind==='wall'||kind==='markup')translateObstruction(m,offset[0],offset[1]);else{m.x+=offset[0];m.y+=offset[1];}
     m.id=state.nextId++;m.page=pageNum;collectionFor(kind).push(m);
     selectedKeys.add(selectionKey(kind,m.id));selected={kind,id:m.id};
@@ -505,7 +514,8 @@ function marqueeSelect(start,end,additive=false){const [x1,x2]=[Math.min(start[0
 }
 function pointerDown(e){if(!vp||e.button!==0)return;closeContext();const p=toView(e),target=e.target;
   if(!inDrawing(p))return;
-  if(tool.startsWith('markup-')){const kind=tool.slice(7),two=['move','arrow','line'].includes(kind);if(two&&!markupStart){markupStart=p;drawOverlay();status('Click the destination point. Esc cancels.');return;}const a=markupStart||p;remember();const m={type:'markup',kind,id:state.nextId++,page:pageNum,x:a[0],y:a[1],note:$('newMarkupText').value.trim().slice(0,120),...(two?{x2:p[0],y2:p[1]}:{})};state.markups.push(m);markupStart=null;setMode('select');setSelected('markup',m.id);draw();return;}
+  if(pendingMarkupTip!==null){const m=state.markups.find(m=>m.id===pendingMarkupTip&&onPage(m));pendingMarkupTip=null;if(m){remember();(m.extraTips??=[]).push(p);syncSelection();draw();}return;}
+  if(tool.startsWith('markup-')){const kind=tool.slice(7);if(kind==='move'&&!markupStart){markupStart=p;drawOverlay();status('Click the NEW location. Esc cancels.');return;}const a=markupStart||p;remember();const m={type:'markup',kind,id:state.nextId++,page:pageNum,x:a[0],y:a[1],note:['note','arrow','area'].includes(kind)?'NOTE':'',...(['move','line','area','arrow','note'].includes(kind)?{x2:kind==='move'?p[0]:p[0]+80,y2:kind==='move'?p[1]:p[1]-40}:{})};if(kind==='area'){m.x2=p[0]+100;m.y2=p[1]+60;}state.markups.push(m);markupStart=null;setMode('select');setSelected('markup',m.id);draw();if(['area','arrow','note'].includes(kind)){startDrag(e,{kind:'markup-create',id:m.id,start:p});$('markupText').focus();$('markupText').select();}return;}
   if(tool==='wall'){
     const shape=$('obstructionShape').value;
     if(isFreeform(shape)){
@@ -529,7 +539,7 @@ function pointerDown(e){if(!vp||e.button!==0)return;closeContext();const p=toVie
   if(tool==='select'&&hit&&(e.shiftKey||(bulkMode&&!isSelected(hit.kind,hit.id)))){
     if(bulkMode)rememberBulkGuidePoint(e);
     setSelected(hit.kind,hit.id,true,!!e.shiftKey);return;}
-  if(markEl){const m=state.markups.find(m=>m.id===Number(markEl.dataset.markup));if(m){if(!isSelected('markup',m.id))selectItem('markup',m.id);startItemMove(e,p,'markup',m);}return;}
+  if(markEl){const m=state.markups.find(m=>m.id===Number(markEl.dataset.markup));if(m){if(!isSelected('markup',m.id))selectItem('markup',m.id);const handle=target.closest?.('[data-markup-handle]')?.dataset.markupHandle;if(handle&&selectedItems().length===1)startDrag(e,{kind:'markup-handle',id:m.id,handle,start:p,original:JSON.parse(JSON.stringify(m))});else startItemMove(e,p,'markup',m);}return;}
   if(handle&&apEl){const ap=state.devices.find(m=>m.id===Number(apEl.dataset.ap));if(!ap)return;
     const index=Number(handle.dataset.handle),a=C.angle(index)+(Number(ap.rot)||0)*Math.PI/180;
     const reachFt=C.outerReach(ap,state.viewRadio),shape={...ap,rangeFt:reachFt};
@@ -567,9 +577,11 @@ function pointerMove(e){if(!drag){if(isFreeform(pendingWall?.shape)&&tool==='wal
     drawOverlay();return;}
   if(drag.kind==='pan'){tx=drag.tx+(e.clientX-drag.sx);ty=drag.ty+(e.clientY-drag.sy);applyTransform();return;}
   if(drag.kind==='marquee'){drag.end=p;drawOverlay();return;}
+  if(drag.kind==='markup-create'){const m=state.markups.find(m=>m.id===drag.id);if(m&&Math.hypot(p[0]-drag.start[0],p[1]-drag.start[1])>3/zoom){m.x2=p[0];m.y2=p[1];drag.changed=true;draw();}return;}
   if(!drag.changed){if(Math.hypot(p[0]-drag.start[0],p[1]-drag.start[1])<3/zoom)return;remember();drag.changed=true;}
   if(drag.kind==='move'||drag.kind==='pole-move'){const items=drag.kind==='move'?state.devices:state.poles,ap=items.find(m=>m.id===drag.id);
     if(!ap)return;ap.x=drag.x+p[0]-drag.start[0];ap.y=drag.y+p[1]-drag.start[1];}
+  if(drag.kind==='markup-handle'){const m=state.markups.find(m=>m.id===drag.id),h=drag.handle;if(m){if(h==='label'){if(m.kind==='area'){m.lx=p[0];m.ly=p[1];}else{m.x2=p[0];m.y2=p[1];}}else if(h==='tip0'){m.x=p[0];m.y=p[1];}else if(h.startsWith('tip')){m.extraTips[Number(h.slice(3))-1]=p;}else if(h.startsWith('c')){const i=Number(h[1]);if(i===0||i===3)m.x=p[0];else m.x2=p[0];if(i<2)m.y=p[1];else m.y2=p[1];}}}
   if(drag.kind==='wall-move'||drag.kind==='markup-move'){const w=(drag.kind==='markup-move'?state.markups:state.walls).find(m=>m.id===drag.id);if(w){
     Object.assign(w,drag.original);translateObstruction(w,p[0]-drag.start[0],p[1]-drag.start[1]);}}
   if(drag.kind==='group-move')for(const entry of drag.originals){const item=collectionFor(entry.kind).find(m=>m.id===entry.id);if(!item)continue;
@@ -608,8 +620,11 @@ function pointerUp(e){if(!drag)return;const d=drag;drag=null;
 }
 function bind(){
   $('dismissStatus').onclick=dismissStatus;
-  document.querySelectorAll('[data-markup-kind]').forEach(b=>b.onclick=()=>{if(!vp){status('Open a PDF drawing first.');return;}setMode('markup-'+b.dataset.markupKind);status('Click the drawing to place '+b.textContent.trim()+'; arrows and lines require two points.');});
-  $('markupText').onchange=()=>{const m=selected?.kind==='markup'?itemForSelection():null;if(m){remember();m.note=$('markupText').value.trim().slice(0,120);draw();}};
+  document.querySelectorAll('[data-markup-kind]').forEach(b=>b.onclick=()=>{if(!vp){status('Open a PDF drawing first.');return;}setMode('markup-'+b.dataset.markupKind);status(b.dataset.markupKind==='arrow'?'Click arrow target and drag toward the text label.':b.dataset.markupKind==='area'?'Click and drag the callout area.':b.dataset.markupKind==='move'?'Click the existing device, then its new location.':'Click the drawing to place the markup.');});
+  const editMark=(fn)=>{const m=selected?.kind==='markup'?itemForSelection():null;if(m){remember();fn(m);draw();}};
+  $('markupText').oninput=()=>{const m=selected?.kind==='markup'?itemForSelection():null;if(m){if(!markupEditing){remember();markupEditing=true;}m.note=$('markupText').value.slice(0,1000);draw();}};$('markupText').onblur=()=>{const m=selected?.kind==='markup'?itemForSelection():null;markupEditing=false;};
+  for(const [id,field,scale] of [['markupColor','color',0],['markupTextColor','textColor',0],['markupFill','fillColor',0],['markupFs','fs',100],['markupOpacity','fillOpacity',100],['markupLineSize','lineSize',100],['markupHeadSize','headSize',100],['markupShade','shade',100]])$(id).onchange=()=>editMark(m=>m[field]=scale?Number($(id).value)/scale:$(id).value);
+  $('markupAddTip').onclick=()=>{const m=selected?.kind==='markup'?itemForSelection():null;if(m){pendingMarkupTip=m.id;status('Click the next arrow target on the drawing. Esc cancels.');}};$('markupRemoveTip').onclick=()=>editMark(m=>{const i=Number($('markupTipSelect').value);if(!m.extraTips?.length)return;if(i===0){[m.x,m.y]=m.extraTips.shift();}else m.extraTips.splice(i-1,1);});$('markupDelete').onclick=deleteSelected;
   $('openBtn').onclick=()=>$('pdfFile').click();$('pdfFile').onchange=e=>{const f=e.target.files?.[0];if(f)void openPdf(f);e.target.value='';};
   $('pageSel').onchange=e=>{pageNum=Number(e.target.value);void renderPage();};
   $('scaleSel').onchange=e=>{state.scaleInch=Number(e.target.value);draw();};
@@ -724,7 +739,7 @@ function bind(){
   window.addEventListener('blur',closeContext);window.addEventListener('resize',()=>{closeContext();updateBulkGuide();});
   document.addEventListener('keydown',e=>{
     if(e.target instanceof Element&&e.target.closest('input,select,textarea,[contenteditable="true"]'))return;
-    if(e.key==='Escape'){e.preventDefault();if(!$('wifiContextMenu').hidden)closeContext();else if(bulkMode){toggleBulkPicking();}
+    if(e.key==='Escape'){e.preventDefault();if(pendingMarkupTip!==null){pendingMarkupTip=null;status('Arrow placement cancelled.');return;}if(!$('wifiContextMenu').hidden)closeContext();else if(bulkMode){toggleBulkPicking();}
       else{if(pendingWall)cancelWall();else clearSelected();bulkGuideStage=null;bulkMode=false;setMode('select');syncSelection();drawOverlay();}return;}
     if(e.key==='Enter'&&isFreeform(pendingWall?.shape)){e.preventDefault();finishFreeform();return;}
     if((e.ctrlKey||e.metaKey)&&!e.altKey){const key=e.key.toLowerCase();
@@ -813,7 +828,10 @@ async function exportPdf(layerSettings=null){
         C.poleHeads(pole,17*(pole.size||1)).forEach(h=>{const end=conv(h.x,h.y);page.drawLine({start:{x:origin[0],y:origin[1]},end:{x:end[0],y:end[1]},thickness:2,color:ink});page.drawCircle({x:end[0],y:end[1],size:3.6,color:rgb(.24,.34,.49)});});}));
       aps.forEach(ap=>{const a=conv(ap.x,ap.y),size=apIconScale(ap);inLayer(page,'aps',()=>{page.drawCircle({x:a[0],y:a[1],size:7*size,color:rgb(.91,.97,1),borderColor:rgb(.1,.38,.61),borderWidth:2*size});
         page.drawCircle({x:a[0],y:a[1],size:2*size,color:rgb(.1,.38,.61)});});inLayer(page,'labels',()=>label(ap.name||'AP',ap.x+13*size,ap.y-9*size,9));});
-      markups.forEach(m=>inLayer(page,'markups',()=>{const hex=markupColor(m).slice(1),color=rgb(...[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255)),a=conv(m.x,m.y),end=m.x2!==undefined?[m.x2,m.y2]:null;const seg=(u,v)=>{const A=conv(...u),B=conv(...v);page.drawLine({start:{x:A[0],y:A[1]},end:{x:B[0],y:B[1]},color,thickness:2.4});};if(end){seg([m.x,m.y],end);const angle=Math.atan2(end[1]-m.y,end[0]-m.x);if(m.kind!=='line')for(const d of [-.5,.5])seg(end,[end[0]-10*Math.cos(angle+d),end[1]-10*Math.sin(angle+d)]);}else{page.drawCircle({x:a[0],y:a[1],size:10,color:rgb(1,1,1),borderColor:color,borderWidth:2});const pt=conv(m.x-5,m.y+5);page.drawText(({add:'+',remove:'X',note:'N'})[m.kind]||'N',{x:pt[0],y:pt[1],font,size:15,color,rotate:degrees(angle*180/Math.PI)});}if(m.note){const pt=conv((end?.[0]??m.x)+12,(end?.[1]??m.y)-8);page.drawText(asci(m.note),{x:pt[0],y:pt[1],font,size:12,color,rotate:degrees(angle*180/Math.PI)});}}));
+      markups.forEach(m=>inLayer(page,'markups',()=>{const col=h=>rgb(...[0,2,4].map(i=>parseInt(h.slice(1+i,3+i),16)/255)),color=col(markupColor(m)),a=conv(m.x,m.y),r=Math.max(8,Math.max(viewport.width,viewport.height)/210),rotation=degrees(angle*180/Math.PI);const seg=(u,v,thickness=2.4)=>{const A=conv(...u),B=conv(...v);page.drawLine({start:{x:A[0],y:A[1]},end:{x:B[0],y:B[1]},color,thickness});};const box=(x,y,w,h,fill,opacity,borderColor=color)=>{const pt=conv(x,y+h);page.drawRectangle({x:pt[0],y:pt[1],width:w,height:h,rotate:rotation,color:fill,opacity,borderColor,borderWidth:1});};
+       if(isMarkupNote(m)||m.kind==='area'){const G=markupGeom(m,viewport),stroke=Math.max(1.2,r*.13)*(m.lineSize||1);if(m.kind==='area'){box(Math.min(m.x,m.x2),Math.min(m.y,m.y2),Math.abs(m.x2-m.x),Math.abs(m.y2-m.y),color,m.shade??.12);seg([G.lx,G.ly],[(m.x+m.x2)/2,(m.y+m.y2)/2],stroke);}else markupTips(m).forEach(t=>{const A=markupArrow(G,t,m);seg(A.start,t,stroke);seg(t,A.points[1],stroke);seg(t,A.points[2],stroke);});box(G.bx,G.by,G.w,G.h,col(m.fillColor||'#ffffff'),m.fillOpacity??.95);G.lines.forEach((t,i)=>{const str=asci(t),pt=conv(G.lx-font.widthOfTextAtSize(str,G.fs)/2,G.base(i));page.drawText(str,{x:pt[0],y:pt[1],font,size:G.fs,color:col(m.textColor||markupColor(m)),rotate:rotation});});}
+       else if(m.x2!==undefined){const end=[m.x2,m.y2];seg([m.x,m.y],end);if(m.kind==='move'){const A=markupArrow({lx:m.x,ly:m.y,w:1,h:1,fs:r},end,m);seg(end,A.points[1]);seg(end,A.points[2]);page.drawCircle({x:a[0],y:a[1],size:r*.55,borderColor:color,borderWidth:2});}}
+       else{page.drawCircle({x:a[0],y:a[1],size:r*.65,borderColor:color,borderWidth:2.4});if(m.kind==='remove'){seg([m.x-r*.4,m.y-r*.4],[m.x+r*.4,m.y+r*.4]);seg([m.x+r*.4,m.y-r*.4],[m.x-r*.4,m.y+r*.4]);}}}));
       label('PRELIMINARY WIFI COVERAGE - ILLUSTRATIVE ONLY',24,24,9);
       if(window.ahtDrawingKey){
         const rotation=degrees(angle*180/Math.PI);
@@ -831,7 +849,7 @@ async function exportPdf(layerSettings=null){
             ...(fill?{color:fill,opacity}:{}),...(stroke?{borderColor:stroke,borderOpacity,borderWidth}:{})});
         };
         const drawIconPdf=(dev,x,y,size)=>{const center=conv(x,y),color=hexRgb(dev.color),s=size*.5;
-          if(dev.kind==='wifi-markup'){keyText(({add:'+',remove:'X',move:'>',note:'N',arrow:'>',line:'-'})[dev.markupKind]||'N',x-s*.5,y+s*.45,size*.8,color,true);}
+          if(dev.kind==='wifi-markup'){if(['add','remove'].includes(dev.markupKind)){page.drawCircle({x:center[0],y:center[1],size:s*.72,borderColor:color,borderWidth:Math.max(1,size*.1)});if(dev.markupKind==='remove')keyText('X',x-s*.4,y+s*.35,size*.65,color,true);}else keyText(({move:'>',note:'>',area:'[]',arrow:'>',line:'-'})[dev.markupKind]||'>',x-s*.5,y+s*.45,size*.8,color,true);}
   else if(dev.kind==='wifi-ap'){
             page.drawCircle({x:center[0],y:center[1],size:s*.38,color:rgb(.91,.97,1),borderColor:color,borderWidth:Math.max(1,size*.08)});
             page.drawCircle({x:center[0],y:center[1],size:s*.12,color});
