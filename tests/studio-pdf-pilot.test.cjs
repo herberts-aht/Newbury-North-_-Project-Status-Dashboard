@@ -1,0 +1,5 @@
+require('../tools/aht-studio-core-pilot.js');require('../tools/aht-studio-pdf-pilot.js');const assert=require('node:assert/strict'),P=globalThis.StudioPDF;
+const a=P.plan({lighting:{include:true,visible:false},devices:{include:false,visible:true}});
+assert.deepEqual(a.included,['lighting']);assert.deepEqual(a.visibility,{studio_lighting:false});assert.equal(a.definitions.length,1);assert.throws(()=>P.plan({}));console.log('Studio export settings tests passed');
+
+const detail=P.detailPlan({cctv:{include:true,visible:true,details:{omni:{include:false},camera_border:{visible:false}}}},true);assert(!detail.enabled.cctv.includes('omni'));assert.equal(detail.visibility.studio_cctv_camera_border,false);assert.equal(P.groupFor('cctv',{type:'pole3'}),'poles');assert.equal(P.groupFor('wifi',{type:'wall'}),'walls');const split=P.splitCoverage('cctv',{type:'cam'},{polys:[{fill:'#111111',stroke:'#222222',sw:2}],texts:[]},'camera_border');assert.equal(split.polys[0].fill,null);assert.equal(split.polys[0].stroke,'#222222');assert(!P.detailPlan({wifi:{include:true,visible:false}},false).enabled.wifi.includes('coverage'));

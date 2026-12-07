@@ -10,6 +10,7 @@
  function ops(u){return ['operations','operations manager','warehouse manager'].includes(normal(u?.role));}
  function eligible(u){return Boolean(u&&u.active!==false&&u.isInternal!==false&&normal(u.entraUserType)!=='guest');}
  function canOpen(key){const u=actor();if(!eligible(u))return false;
+  if(key==='studio')return owner(u)&&window.AHTStudioAccess?.eligible()===true;
   if(!ops(u))return Boolean(u.canEdit||admin(u));
   if(owner(u)||admin(u))return true;
   if(key==='forms')return true;

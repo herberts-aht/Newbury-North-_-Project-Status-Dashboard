@@ -1,0 +1,4 @@
+require('../tools/aht-studio-core-pilot.js');require('../tools/aht-studio-key-pilot.js');const assert=require('node:assert/strict'),C=globalThis.StudioCore,K=globalThis.StudioKey;
+const s=C.fresh();s.disciplines.lighting.markers=[{id:1,type:'kp4',page:1},{id:2,type:'kp4',page:1},{id:3,type:'os',page:2}];s.disciplines.devices.markers=[{id:1,type:'touchpanel',page:1}];
+const rows=K.rows(s,1,['lighting'],(d,m)=>m.type);assert.equal(rows.length,1);assert.equal(rows[0].rows[0].count,2);assert.equal(K.rows(s,2,['devices'],(d,m)=>m.type).length,0);
+const out=K.layout(rows,{width:1000,height:800},{enabled:true,corner:'bottom-right',scale:1},()=>({polys:[],texts:[]}));assert.equal(out.polys.length,1);assert(out.texts.some(t=>t.s==='2'));assert(!out.texts.some(t=>t.s==='touchpanel'));assert.equal(K.layout(rows,{width:1000,height:800},{enabled:false},()=>{}).texts.length,0);console.log('Studio drawing key tests passed');
