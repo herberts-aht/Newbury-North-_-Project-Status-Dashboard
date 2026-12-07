@@ -1,15 +1,15 @@
 # Integrated Design Studio — isolated proof of concept
-Branch-only development pilot. No main/dashboard changes; no deployment or owner authorization yet. Do not expose a public preview or use confidential project drawings until access is verified. Hostname restriction is a convenience guard, not authentication.
+Branch-only development pilot; main and production unchanged. V0.20 passed unit and browser checks, including 8-sheet / 1,440-item synthetic fixture (189 ms reported load time). Hosted owner verification is implemented but disabled by default; no live SharePoint or Microsoft account test yet. The private local mode is not authentication. Do not expose the Codespace preview publicly or use confidential project drawings until access is verified. See the current acceptance guide and the historical changelog below.
 
 ## Run in a private Codespace
 git switch pilot/integrated-design-studio
 python3 -m http.server 8000 --bind 0.0.0.0
-Keep port 8000 private. Open /tools/AHT_integrated_design_studio_pilot.html. Click Open local test pilot. Use an approved test PDF.
+Keep port 8000 private. Open /tools/AHT_integrated_design_studio_pilot.html. Click Open Studio pilot. Use a synthetic or approved test PDF.
 
 ## Acceptance test
 Open a multipage clean PDF; place KP and PIR, switch to Devices, place TV; verify position/zoom unchanged. Hide/lock layers, move a marker, undo/redo, save master. Export each discipline JSON; open exact clean PDF in standalone tool, load the matching JSON. Save standalone JSON and import into Studio (replace only that discipline). Reopen master against identical source PDF. Verify marker positions and fields on multiple pages.
 
-## Limits
+## Historical initial limits (V0.1; superseded by later milestones)
 Point devices only. Dedicated touch panels are supported by the Device Locations editor ON THIS BRANCH only; production does not yet recognize the new type. No coverage rendering, annotations, rotated work, merge, SharePoint or production authentication yet. Unsupported marker types are rejected rather than silently lost. Existing per-discipline metadata is carried through; marker-specific fields not editable in pilot are retained. Imported geometry must match exact source hash. Symbol geometry copied from baseline editors; future extraction into shared modules is deferred. Browser roundtrip testing required.
 
 ## V0.2 PDF export
@@ -86,3 +86,7 @@ V0.18 unit/browser CI passed. Cache screen symbol/coverage geometry by marker an
 
 ## V0.20 — zoom clarity and AHT visual consistency
 V0.19 unit passed; browser script did not execute due to a duplicate stress-test variable. Fixed name and added browser script syntax checking in unit CI. Reviewed the Device Locations, CCTV and Wi-Fi markup source styles; match their right-side sidebar, branded logo/title treatment, numbered blue steps, compact teal editing controls and green outline export buttons. Studio keeps its unique discipline selector, collapsible sections and existing workflow. No broad redesign or new dependencies. Add viewport-bounded high-resolution PDF crop after zoom/pan settles, retain base canvas during motion, cancel obsolete renders, preserve SVG coordinates and cap canvas memory. Browser checks cover sidebar orientation/width/logo/overflow, zoom crop and stable marker count; visual screenshot review on actual Mac remains outstanding. Stress fixture validation pending. No production changes or live SharePoint uploads.
+
+
+## V0.21 — hosted workflow acceptance and handoff readiness
+V0.20 CI run 47778013916 passed both jobs (14 unit checks; stress fixture reported 189 ms load, 1,440 markers). No new design changes. Await Studio-specific source open callback in the existing picker instead of dispatching a generic file-input event and closing before render completion. Recheck owner access around source download; confirm source/revision replacement. Add browser integration using the actual host adapter in an iframe with a mock picker; denies unapproved startup, allows synthetic source open, saves master package, verifies source bytes and editable work, reopens after a local edit, rejects later save when access revoked. This is simulated, not Microsoft/Graph/SharePoint validation. Tests pending.

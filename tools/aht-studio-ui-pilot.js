@@ -71,8 +71,8 @@ function guard(fn){return async(...args)=>{try{await fn(...args);}catch(e){say(e
 function hostBridge(){try{return window.parent!==window?window.parent.AHTStudioPilotBridge:null;}catch(_){return null;}}
 async function refreshHost(){const bridge=hostBridge();let ok=false;try{ok=!!bridge&&await bridge.available(window)===true;}catch(_){}$('studioCloud').hidden=!ok;$('saveCloudRevision').hidden=!ok;return ok;}
 function requireHost(){const b=hostBridge();if(!b)throw Error('SharePoint requires the authorized Studio dashboard host.');return b;}
-$('openCloudDrawing').onclick=guard(async()=>{if(!await refreshHost())throw Error('SharePoint host not authorized.');if(doc&&!confirm('Replace the current drawing and unsaved work?'))return;await requireHost().openDrawing(window);});
-$('openCloudRevision').onclick=guard(async()=>{if(!await refreshHost())throw Error('SharePoint host not authorized.');await requireHost().openRevision(window);});
+$('openCloudDrawing').onclick=guard(async()=>{if(!await refreshHost())throw Error('SharePoint host not authorized.');await requireHost().openDrawing(window);});
+$('openCloudRevision').onclick=guard(async()=>{if(!await refreshHost())throw Error('SharePoint host not authorized.');if(doc&&!confirm('Replace current drawing and unsaved work when a saved revision is selected?'))return;await requireHost().openRevision(window);});
 const localTest=()=>window.parent===window&&(['localhost','127.0.0.1'].includes(location.hostname)||location.hostname.endsWith('.app.github.dev'));
 async function checkEditor(){if(localTest())return true;return await refreshHost();}
 $('start').onclick=guard(async()=>{if(!await checkEditor()){$('gateStatus').textContent='Studio access denied or pilot disabled. Open from the authorized dashboard.';return;}document.body.classList.add('ready');refresh();void refreshHost();});
@@ -93,13 +93,14 @@ async function loadSource(file,work=null){
   resetSharp();const prior=doc;doc=candidate;candidate=null;sourceBytes=bytes.slice();clearPackageLinks();$('packageName').value=file.name.replace(/\.pdf$/i,'');state=next;geometryCache.clear();undo=[];redo=[];clipboard=null;pasteArmed=false;clearGroup();selected=null;placement=null;pendingRoute=null;pendingRun=null;
   $('name').textContent=file.name;$('page').replaceChildren();for(let i=1;i<=doc.numPages;i++)$('page').add(new Option('Page '+i,i));
   if(prior)await prior.destroy();
-  await openPage();say(work?'Saved Studio revision opened.':'Drawing opened. Choose a discipline and device.');
+  await openPage();say(work?'Saved Studio revision opened.':'Drawing opened. Choose a discipline and device.');return true;
  }finally{opening=false;if(candidate)await candidate.destroy();}
 }
 $('open').onclick=()=>$('pdfFile').click();
 $('pdfFile').onchange=guard(async e=>{const file=e.target.files[0];e.target.value='';if(!file||rendering||exporting||opening)return;if(doc&&!confirm('Replace current drawing and unsaved work?'))return;await loadSource(file);});
-// Future dashboard integration uses the same callback as the existing editors.
+// Awaited dashboard loaders: validate before confirming success.
 window.AHTRememberOpenedRevision=m=>{if(m?.revision)$('packageName').value=m.revision.replace(/_Studio$/,'');};
+window.AHTOpenSourceDrawing=async file=>{if(!document.body.classList.contains('ready'))throw Error('Open the private pilot first.');if(!await checkEditor())throw Error('Studio access denied.');if(doc&&!confirm('Replace current drawing and unsaved work?'))return false;return loadSource(file);};
 window.AHTOpenSavedRevision=async(file,work)=>{if(!document.body.classList.contains('ready'))throw Error('Open the private pilot first.');return loadSource(file,work);};
 $('openLocalRevision').onclick=()=>$('revisionFiles').click();
 $('revisionFiles').onchange=guard(async e=>{const files=[...e.target.files];e.target.value='';if(!files.length)return;const pdfs=files.filter(f=>/\.pdf$/i.test(f.name)),jsons=files.filter(f=>/\.json$/i.test(f.name));if(files.length!==2||pdfs.length!==1||jsons.length!==1)throw Error('Select exactly one clean PDF and one Studio master JSON.');const work=JSON.parse(await jsons[0].text());if(doc&&!confirm('Replace current drawing and unsaved work?'))return;await loadSource(pdfs[0],work);});

@@ -503,6 +503,7 @@
           !window.confirm('Loading another PDF may invalidate existing markups. Export your marked-up PDF and Save Work (JSON) first. Replace the current drawing?')) return;
       busy(true);
       showStatus(`Loading ${item.name} from SharePoint…`);
+      await verifyStudio(session.editor);
       const tokenString=await provider().getAccessToken();
       if(token!==session.generation) return;
       ensureCurrentAuthorization();
@@ -522,6 +523,7 @@
         throw new Error('SharePoint returned a file that does not appear to be a PDF.');
       }
       const file=new File([buffer],item.name,{type:'application/pdf'});
+      if(studioFrame(session.editor)){const editor=session.editor;await verifyStudio(editor);ensureCurrentAuthorization();if(token!==session.generation)return;if(typeof editor.AHTOpenSourceDrawing!=='function')throw Error('Studio drawing loader unavailable. Refresh dashboard.');const loaded=await editor.AHTOpenSourceDrawing(file);if(token===session.generation&&loaded===true)close();return;}
       const transfer=new DataTransfer();
       transfer.items.add(file);
       input.files=transfer.files;
