@@ -4,10 +4,10 @@
 const C=window.AHTWifiCore,NS='http://www.w3.org/2000/svg', $=id=>document.getElementById(id);
 const BOUNDARY_STEPS=8;
 if(!C){$('status').textContent='Could not load Wi-Fi coverage geometry.';return;}
-const state={devices:[],walls:[],poles:[],nextId:1,showCoverage:true,opacity:.65,scaleInch:.125,showPoles:true,showWalls:true,viewRadio:'combined'};
+const state={devices:[],walls:[],poles:[],markups:[],nextId:1,showCoverage:true,opacity:.65,scaleInch:.125,showPoles:true,showWalls:true,viewRadio:'combined'};
 let drawingIdentity={};
 let pdfDoc=null,pdfBytes=null,pdfName='',pdfHash='',pageNum=1,vp=null,zoom=1,tx=0,ty=0,selected=null,tool='select',pendingWall=null,drag=null,pendingLoad=null;
-let bulkMode=false;
+let bulkMode=false,markupStart=null;
 const selectedKeys=new Set();
 let bulkGuideStage=null,bulkGuideX=80,bulkGuideY=100;
 let copied=null,copyCount=0,contextPoint=null;
@@ -24,7 +24,7 @@ const selectedAp=()=>selected?.kind==='ap'?state.devices.find(d=>d.id===selected
 const selectedWall=()=>selected?.kind==='wall'?state.walls.find(w=>w.id===selected.id):null;
 const selectedPole=()=>selected?.kind==='pole'?state.poles.find(p=>p.id===selected.id):null;
 const selectionKey=(kind,id)=>`${kind}:${id}`;
-const collectionFor=kind=>kind==='ap'?state.devices:kind==='wall'?state.walls:state.poles;
+const collectionFor=kind=>kind==='ap'?state.devices:kind==='wall'?state.walls:kind==='markup'?state.markups:state.poles;
 const isSelected=(kind,id)=>selectedKeys.has(selectionKey(kind,id));
 function selectedItems(){return [...selectedKeys].map(key=>{const [kind,id]=key.split(':');return {kind,item:collectionFor(kind).find(m=>m.id===Number(id)&&onPage(m))};}).filter(x=>x.item);}
 function clearSelected(){selected=null;selectedKeys.clear();}
@@ -48,7 +48,7 @@ function setSelected(kind,id,additive=false,toggle=false){const key=selectionKey
   syncSelection();drawOverlay();
 }
 const apIconScale=ap=>clamp(Number(ap?.iconScale)||1,.05,2.5);
-function snapshot(){return JSON.stringify({devices:state.devices,walls:state.walls,poles:state.poles,nextId:state.nextId});}
+function snapshot(){return JSON.stringify({devices:state.devices,walls:state.walls,poles:state.poles,markups:state.markups,nextId:state.nextId});}
 function restoreSnapshot(s){const o=JSON.parse(s);Object.assign(state,o);clearSelected();pendingWall=null;drag=null;updateMode();syncSelection();draw();}
 function remember(){undo.push(snapshot());if(undo.length>50)undo.shift();redo.length=0;updateUndo();}
 function updateUndo(){$('undoBtn').disabled=undo.length===0;$('redoBtn').disabled=redo.length===0;$('copyItem').disabled=!selectedItems().length;$('pasteItem').disabled=!copied||copied.pdfName!==pdfName;}
@@ -60,16 +60,20 @@ function title(parent,s){el('title',{},parent).textContent=s;}
 function clamp(v,a,b){return C.clamp(v,a,b);}
 const shapeName=shape=>({line:'line',rect:'rectangle',ellipse:'circle/oval',polyline:'freeform line',polygon:'closed freeform area'})[shape]||'obstruction';
 const isFreeform=shape=>shape==='polyline'||shape==='polygon';
-const wifiKeyName=m=>m.type==='ap'?'Wi-Fi Access Point':m.type==='pole3'?`CCTV Pole (${m.heads?.length||0} heads)`:
+const markupColors={add:'#167c48',remove:'#bd3434',move:'#1969a0',note:'#4a5570',arrow:'#1969a0',line:'#1969a0'};
+const markupColor=m=>markupColors[m.kind]||markupColors.note;
+const markupLabel=m=>({add:'Add',remove:'Remove',move:'Move',note:'Note',arrow:'Arrow',line:'Line'})[m.kind]||'Note';
+const wifiKeyName=m=>m.type==='markup'?markupLabel(m):m.type==='ap'?'Wi-Fi Access Point':m.type==='pole3'?`CCTV Pole (${m.heads?.length||0} heads)`:
   `${m.note||'Wi-Fi'} obstruction (${shapeName(m.shape||'line')})`;
-const wifiKeyVariant=m=>m.type==='ap'?'wifi:ap':m.type==='pole3'?
+const wifiKeyVariant=m=>m.type==='markup'?'wifi:markup:'+m.kind:m.type==='ap'?'wifi:ap':m.type==='pole3'?
   'wifi:pole:'+((m.heads||[]).map(h=>h.kind||'cam').sort().join('+')||'bare'):
   'wifi:obstruction:'+(m.shape||'line')+':'+(m.note||'')+':'+obstructionColor(m);
-const wifiKeyDevice=m=>m.type==='ap'?{kind:'wifi-ap',color:'#1b6698'}:m.type==='pole3'?
+const wifiKeyDevice=m=>m.type==='markup'?{kind:'wifi-markup',color:markupColor(m),markupKind:m.kind}:m.type==='ap'?{kind:'wifi-ap',color:'#1b6698'}:m.type==='pole3'?
   {kind:'wifi-pole',color:'#4c5964',headKinds:(m.heads||[]).map(h=>h.kind||'cam')}:
   {kind:'wifi-obstruction',color:obstructionColor(m),shape:m.shape||'line'};
 function wifiKeySvgIcon(dev,x,y,size,group){const s=size*.5,color=dev.color||'#1b6698';
-  if(dev.kind==='wifi-ap'){
+  if(dev.kind==='wifi-markup'){text(group,({add:'+',remove:'×',move:'→',note:'N',arrow:'→',line:'—'})[dev.markupKind]||'N',x-s*.5,y+s*.45,size*.8,color);}
+  else if(dev.kind==='wifi-ap'){
     circle(group,x,y,s*.7,'#eaf6fd',color,Math.max(1,size*.09));circle(group,x,y,s*.2,color,'none',0);
     for(const r of [.55,.85])el('path',{d:`M ${x-r*s} ${y-s*.22} Q ${x} ${y-r*s*1.7} ${x+r*s} ${y-s*.22}`,
       fill:'none',stroke:color,'stroke-width':Math.max(1,size*.06)},group);
@@ -89,9 +93,9 @@ function wifiKeySvgIcon(dev,x,y,size,group){const s=size*.5,color=dev.color||'#1
 function setupWifiDrawingKey(){if(!window.AHTDrawingKey)return;
   window.ahtDrawingKey=window.AHTDrawingKey.create({
     toolName:'Wi-Fi Heat Map',rootSvgId:'overlay',sceneId:'wifiAnnotationScene',getPage:()=>pageNum,getViewport:()=>vp,
-    getMarkers:()=>[...state.devices,...state.poles,...state.walls],
-    isDevice:m=>['ap','pole3','wall'].includes(m.type),
-    isVisible:m=>m.type==='ap'||m.type==='pole3'?m.type==='ap'||state.showPoles:state.showWalls&&m.show!==false,
+    getMarkers:()=>[...state.devices,...state.poles,...state.walls,...state.markups],
+    isDevice:m=>['ap','pole3','wall','markup'].includes(m.type),
+    isVisible:m=>m.type==='markup'?true:m.type==='ap'||m.type==='pole3'?m.type==='ap'||state.showPoles:state.showWalls&&m.show!==false,
     variantKey:wifiKeyVariant,labelFor:wifiKeyName,deviceFor:wifiKeyDevice,
     drawSvgIcon:wifiKeySvgIcon
   });
@@ -107,7 +111,7 @@ function obstructionLabelPosition(w){
     [points.reduce((s,p)=>s+p[0],0)/points.length,points.reduce((s,p)=>s+p[1],0)/points.length]:[w.x,w.y];
   return {anchor:center,x:center[0]+Number(w.labelDx??32),y:center[1]+Number(w.labelDy??-24)};
 }
-function updateMode(){for(const [id,active] of [['selectBtn',tool==='select'],['placeBtn',tool==='ap'],['addWall',tool==='wall'],['reshapeBtn',tool==='reshape'],['bulkSelectBtn',bulkMode]])$(id).classList.toggle('active',active);
+function updateMode(){document.querySelectorAll('[data-markup-kind]').forEach(b=>{b.classList.toggle('active',tool==='markup-'+b.dataset.markupKind);b.setAttribute('aria-pressed',String(tool==='markup-'+b.dataset.markupKind));});for(const [id,active] of [['selectBtn',tool==='select'],['placeBtn',tool==='ap'],['addWall',tool==='wall'],['reshapeBtn',tool==='reshape'],['bulkSelectBtn',bulkMode]])$(id).classList.toggle('active',active);
   document.querySelectorAll('[data-ap-kind]').forEach(btn=>{const active=tool==='ap'&&btn.dataset.apKind===$('newKind').value;btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));});
   $('bulkSelectBtn').setAttribute('aria-pressed',bulkMode?'true':'false');
   $('bulkSelectBtn').textContent=bulkMode?'✓ Done Selecting':'□ Bulk Select / Box';
@@ -124,9 +128,9 @@ function updateMode(){for(const [id,active] of [['selectBtn',tool==='select'],['
   updateBulkGuide();
 }
 function cancelWall(showStatus=true){pendingWall=null;if(drag?.kind==='wall-draft')drag=null;updateMode();if(vp)drawOverlay();if(showStatus)status('Unfinished obstruction cancelled.');}
-function setMode(mode){if(pendingWall)cancelWall(false);tool=mode;if(mode!=='select'){bulkMode=false;bulkGuideStage=null;}updateMode();
+function setMode(mode){markupStart=null;if(pendingWall)cancelWall(false);tool=mode;if(mode!=='select'){bulkMode=false;bulkGuideStage=null;}updateMode();
   const shape=$('obstructionShape').value;
-  status(mode==='ap'?'Click a location to place an access point.':mode==='wall'?(isFreeform(shape)?'Click the first point, then add bends. Press Enter to finish '+(shape==='polyline'?'the OPEN line.':'the CLOSED area.'):'Drag to draw a '+shapeName(shape)+', or click two opposite points.'):mode==='reshape'?'Select an AP, then drag a yellow boundary point to reshape it.':bulkMode?'Bulk Select: click to add items, drag a box to select a group, then drag any selected item to move all.':'Select APs, CCTV poles or obstructions; drag blank drawing space to pan.');}
+  status(mode.startsWith('markup-')?'Click the drawing to place the markup.':mode==='ap'?'Click a location to place an access point.':mode==='wall'?(isFreeform(shape)?'Click the first point, then add bends. Press Enter to finish '+(shape==='polyline'?'the OPEN line.':'the CLOSED area.'):'Drag to draw a '+shapeName(shape)+', or click two opposite points.'):mode==='reshape'?'Select an AP, then drag a yellow boundary point to reshape it.':bulkMode?'Bulk Select: click to add items, drag a box to select a group, then drag any selected item to move all.':'Select APs, CCTV poles or obstructions; drag blank drawing space to pan.');}
 function toView(e){const r=$('viewport').getBoundingClientRect();return [(e.clientX-r.left-tx)/zoom,(e.clientY-r.top-ty)/zoom];}
 function inDrawing(p){return vp&&p[0]>=0&&p[1]>=0&&p[0]<=vp.width&&p[1]<=vp.height;}
 // Repaint the visible PDF region at screen resolution after interaction.
@@ -155,7 +159,7 @@ async function renderSharpRegion(){
     let crop=$('wifiSharpCrop');
     if(!crop){crop=document.createElement('canvas');crop.id='wifiSharpCrop';crop.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:0;';$('viewport').insertBefore(crop,$('stage'));$('stage').style.zIndex='1';}
     crop.width=temp.width;crop.height=temp.height;crop.style.width=rect.width+'px';crop.style.height=rect.height+'px';
-    crop.getContext('2d').drawImage(temp,0,0);
+    const cropCtx=crop.getContext('2d');cropCtx.fillStyle='#fff';cropCtx.fillRect(tx*density,ty*density,vp.width*zoom*density,vp.height*zoom*density);cropCtx.drawImage(temp,0,0);
     $('stage').style.background='transparent';$('planCanvas').style.visibility='hidden';crop.style.display='block';
   }catch(e){if(e?.name!=='RenderingCancelledException')console.warn('Wi-Fi sharp PDF render:',e);}
 }
@@ -257,6 +261,10 @@ function drawOverlay(){if(!vp)return;const root=$('wifiAnnotationScene');root.re
     text(g,ap.name||'AP',ap.x+13*size,ap.y-8*size,Math.max(9,10/zoom),'#20486c');
     title(g,[ap.name,ap.kind,ap.radioMode==='2.4'?'2.4 GHz':ap.radioMode==='5'?'5 GHz':'2.4 + 5 GHz',ap.make,ap.model,ap.note].filter(Boolean).join(' · '));
   });
+  state.markups.filter(onPage).forEach(m=>{const g=el('g',{'data-markup':m.id,style:'cursor:move'},root),color=markupColor(m),active=isSelected('markup',m.id);const end=m.x2!==undefined?[m.x2,m.y2]:null;
+    if(end){line(g,m.x,m.y,...end,color,2.4);const a=Math.atan2(end[1]-m.y,end[0]-m.x);if(m.kind!=='line')for(const d of [-.5,.5])line(g,...end,end[0]-10*Math.cos(a+d),end[1]-10*Math.sin(a+d),color,2.4);line(g,m.x,m.y,...end,'transparent',14);}else{circle(g,m.x,m.y,10,'#fff',color,2);text(g,({add:'+',remove:'×',note:'N'})[m.kind]||'N',m.x-5,m.y+5,15,color);}
+    if(active)circle(g,m.x,m.y,13,'none','#e5a023',2);if(m.note)text(g,m.note,(end?.[0]??m.x)+12,(end?.[1]??m.y)-8,12,color);title(g,markupLabel(m)+' '+(m.note||''));});
+  if(markupStart)circle(root,...markupStart,6,'#fff','#1969a0',2);
   if(pendingWall){const a=pendingWall.start,b=pendingWall.end||a,shape=pendingWall.shape;
     const points=isFreeform(shape)?[...pendingWall.points,b]:C.obstructionOutline({shape,x:a[0],y:a[1],x2:b[0],y2:b[1]});
     const preview=el('path',{d:shapePath(points,shape!=='line'&&!isFreeform(shape)),fill:'none',stroke:'#b25b08',
@@ -273,7 +281,7 @@ function drawOverlay(){if(!vp)return;const root=$('wifiAnnotationScene');root.re
   }
   window.ahtDrawingKey?.refresh();
 }
-function draw(){if(!vp)return;drawHeat();drawOverlay();$('counts').textContent=`${state.devices.length} access points · ${state.poles.length} poles · ${state.walls.length} obstructions`;
+function draw(){if(!vp)return;drawHeat();drawOverlay();$('counts').textContent=`${state.devices.length} access points · ${state.poles.length} poles · ${state.walls.length} obstructions · ${state.markups.length} markups`;
   updateUndo();}
 function refreshObstructionList(){const list=$('obstructionList');list.replaceChildren();
   const first=document.createElement('option');first.value='';first.textContent='Select one on the drawing or here…';list.append(first);
@@ -292,6 +300,7 @@ function syncApRangeFields(ap){const radio=apEditRadio(ap);
 }
 function syncSelection(){const count=selectedItems().length,multiple=count>1,ap=multiple?null:selectedAp(),w=multiple?null:selectedWall(),pole=multiple?null:selectedPole();
   $('bulkSelectionCount').textContent=count?`${count} item${count===1?'':'s'} selected${multiple?' · drag one selected item to move all':''}`:'No items selected';
+  const mark=count===1&&selected?.kind==='markup'?itemForSelection():null;$('markupFields').hidden=!mark;if(mark)$('markupText').value=mark.note||'';
   $('selectedFields').hidden=!ap;$('wallFields').hidden=!w;$('poleFields').hidden=!pole;
   $('obstructionClosedModeRow').hidden=!w||!isFreeform(w.shape);
   $('selectionHelp').hidden=!!ap;$('selectionHelp').textContent=multiple?`${count} items selected. Drag one to move the group, or Copy, Paste, Delete, or use arrow keys. Clear the selection to edit one AP.`:pole?'A CCTV pole is selected. Use its panel in step 5 to edit or remove it.':w?'An obstruction is selected. Use its panel in step 4.':'Select an AP on the drawing to edit its shape and settings.';
@@ -309,7 +318,7 @@ function syncSelection(){const count=selectedItems().length,multiple=count>1,ap=
   updateUndo();
   updateBulkGuide();
 }
-async function renderPage(){if(!pdfDoc)return;resetSharp();const page=await pdfDoc.getPage(pageNum);vp=page.getViewport({scale:1});
+async function renderPage(){if(!pdfDoc)return;markupStart=null;resetSharp();const page=await pdfDoc.getPage(pageNum);vp=page.getViewport({scale:1});
   for(const c of [$('planCanvas'),$('heatCanvas')]){c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);c.style.width=vp.width+'px';c.style.height=vp.height+'px';}
   $('stage').style.width=vp.width+'px';$('stage').style.height=vp.height+'px';
   $('overlay').removeAttribute('viewBox');$('overlay').removeAttribute('width');$('overlay').removeAttribute('height');
@@ -330,20 +339,21 @@ async function openPdf(file){try{resetSharp();status('Opening '+file.name+'…')
 window.AHTOpenSavedRevision=async(file,o)=>{
  if(!o||o.tool!=='AHT Wi-Fi Heat Map'||!Array.isArray(o.devices)||!Array.isArray(o.walls))throw Error('Wrong discipline work file.');
  const bytes=new Uint8Array(await file.arrayBuffer()),candidate=await pdfjsLib.getDocument({data:bytes.slice()}).promise;
- try{const identity=await AHTDrawingCompatibility.describe(candidate,bytes);const check=AHTDrawingCompatibility.compare(o,{...identity,pdfName:file.name},[...o.devices,...o.walls,...(o.poles||[])]);if(check.blocks.length||!o.pdfHash||o.pdfHash!==identity.pdfHash)throw Error('Saved source PDF does not match editable work. '+check.blocks.join(' '));}finally{await candidate.destroy();}
+ try{const identity=await AHTDrawingCompatibility.describe(candidate,bytes);const check=AHTDrawingCompatibility.compare(o,{...identity,pdfName:file.name},[...o.devices,...o.walls,...(o.poles||[]),...(o.markups||[])]);if(check.blocks.length||!o.pdfHash||o.pdfHash!==identity.pdfHash)throw Error('Saved source PDF does not match editable work. '+check.blocks.join(' '));}finally{await candidate.destroy();}
  pendingLoad=null;await openPdf(file);if(pdfName!==file.name||drawingIdentity.pdfHash!==o.pdfHash)throw Error('Drawing load did not complete.');
  await applyWork(o);await renderPage();status('Saved revision opened: '+file.name);return true;
 };
 window.AHTSourceDrawing=()=>pdfBytes&&pdfDoc?{name:pdfName,blob:new Blob([pdfBytes],{type:'application/pdf'})}:null;
 function download(name,blob){if(window.AHTNamedExport?.capture(name,blob))return;const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=name;document.body.append(link);link.click();setTimeout(()=>{URL.revokeObjectURL(link.href);link.remove();},1500);}
-function workData(){return {tool:'AHT Wi-Fi Heat Map',version:5,pdfName,pdfHash,...drawingIdentity,page:pageNum,scaleInch:state.scaleInch,
-  devices:state.devices,walls:state.walls,poles:state.poles,nextId:state.nextId,showCoverage:state.showCoverage,opacity:state.opacity,showWalls:state.showWalls,showPoles:state.showPoles,viewRadio:state.viewRadio,
+function workData(){return {tool:'AHT Wi-Fi Heat Map',version:6,pdfName,pdfHash,...drawingIdentity,page:pageNum,scaleInch:state.scaleInch,
+  devices:state.devices,walls:state.walls,poles:state.poles,markups:state.markups,nextId:state.nextId,showCoverage:state.showCoverage,opacity:state.opacity,showWalls:state.showWalls,showPoles:state.showPoles,viewRadio:state.viewRadio,
   drawingKey:window.ahtDrawingKey?.serialize()};}
 async function applyWork(o){if(!o||!Array.isArray(o.devices)||!Array.isArray(o.walls))throw Error('Not a Wi-Fi work JSON.');
-  if(pdfDoc&&!await AHTDrawingCompatibility.acceptOwner(o,{...drawingIdentity,pdfName,pdfHash},[...o.devices,...o.walls,...(Array.isArray(o.poles)?o.poles:[])]))throw Error('Work load cancelled.');
+  if(pdfDoc&&!await AHTDrawingCompatibility.acceptOwner(o,{...drawingIdentity,pdfName,pdfHash},[...o.devices,...o.walls,...(Array.isArray(o.poles)?o.poles:[]),...(Array.isArray(o.markups)?o.markups:[])]))throw Error('Work load cancelled.');
   state.devices=JSON.parse(JSON.stringify(o.devices));state.walls=JSON.parse(JSON.stringify(o.walls));state.poles=Array.isArray(o.poles)?JSON.parse(JSON.stringify(o.poles)):[];
-  state.nextId=Math.max(Number(o.nextId)||1,1,...[...state.devices,...state.walls,...state.poles].map(m=>(Number(m.id)||0)+1));
-  const ids=new Set([...state.devices,...state.walls].map(m=>m.id));state.poles.forEach(p=>{if(!Number.isInteger(p.id)||ids.has(p.id))p.id=state.nextId++;ids.add(p.id);});
+  state.markups=Array.isArray(o.markups)?JSON.parse(JSON.stringify(o.markups)):[];
+  state.nextId=Math.max(Number(o.nextId)||1,1,...[...state.devices,...state.walls,...state.poles,...state.markups].map(m=>(Number(m.id)||0)+1));
+  const ids=new Set([...state.devices,...state.walls].map(m=>m.id));[...state.poles,...state.markups].forEach(p=>{if(!Number.isInteger(p.id)||ids.has(p.id))p.id=state.nextId++;ids.add(p.id);});
   state.scaleInch=Number(o.scaleInch)||.125;state.showCoverage=o.showCoverage!==false;state.opacity=clamp(o.opacity==null?.65:Number(o.opacity),.1,.95);state.showPoles=o.showPoles!==false;state.showWalls=o.showWalls!==false;
   state.viewRadio=['combined','2.4','5'].includes(o.viewRadio)?o.viewRadio:'combined';
   window.ahtDrawingKey?.restore(o.drawingKey);
@@ -391,7 +401,7 @@ async function importPoles(source){try{
   }catch(e){status('Pole import failed: '+e.message);}}
 function itemForSelection(){if(!selected)return null;return collectionFor(selected.kind).find(m=>m.id===selected.id&&onPage(m))||null;}
 function deleteSelected(){if(pendingWall){cancelWall();return true;}const items=selectedItems();if(!items.length)return false;remember();
-  for(const [kind,field] of [['ap','devices'],['wall','walls'],['pole','poles']]){
+  for(const [kind,field] of [['ap','devices'],['wall','walls'],['pole','poles'],['markup','markups']]){
     const ids=new Set(items.filter(x=>x.kind===kind).map(x=>x.item.id));state[field]=state[field].filter(x=>!ids.has(x.id));}
   clearSelected();syncSelection();draw();status(`Deleted ${items.length} selected item${items.length===1?'':'s'}. Undo restores the group.`);return true;}
 function copySelected(){const items=selectedItems();if(!pdfDoc||!items.length){status('Select one or more APs, obstructions or CCTV poles before copying.');return false;}
@@ -412,7 +422,7 @@ function pasteCopied(at=null){if(!copied||!pdfDoc||!vp){status('Copy an existing
   for(const {kind,item} of copied.entries){const m=JSON.parse(JSON.stringify(item));
     m.x*=sx;m.y*=sy;if(m.x2!==undefined){m.x2*=sx;m.y2*=sy;}
     if(Array.isArray(m.points))m.points=m.points.map(p=>[p[0]*sx,p[1]*sy]);
-    if(kind==='wall')translateObstruction(m,offset[0],offset[1]);else{m.x+=offset[0];m.y+=offset[1];}
+    if(kind==='wall'||kind==='markup')translateObstruction(m,offset[0],offset[1]);else{m.x+=offset[0];m.y+=offset[1];}
     m.id=state.nextId++;m.page=pageNum;collectionFor(kind).push(m);
     selectedKeys.add(selectionKey(kind,m.id));selected={kind,id:m.id};
   }
@@ -423,7 +433,7 @@ function openContext(e){if(!pdfDoc||!vp)return;e.preventDefault();e.stopPropagat
   const p=toView(e);if(!inDrawing(p))return;
   const element=e.target instanceof Element?e.target:null;
   const ap=element?.closest('[data-ap]'),wall=element?.closest('[data-wall]'),pole=element?.closest('[data-pole]');
-  const hit=ap?{kind:'ap',id:Number(ap.dataset.ap)}:wall?{kind:'wall',id:Number(wall.dataset.wall)}:pole?{kind:'pole',id:Number(pole.dataset.pole)}:null;
+  const mark=element?.closest('[data-markup]');const hit=mark?{kind:'markup',id:Number(mark.dataset.markup)}:ap?{kind:'ap',id:Number(ap.dataset.ap)}:wall?{kind:'wall',id:Number(wall.dataset.wall)}:pole?{kind:'pole',id:Number(pole.dataset.pole)}:null;
   if(hit&&!isSelected(hit.kind,hit.id))setSelected(hit.kind,hit.id);
   contextPoint=p;
   const menu=$('wifiContextMenu'),count=selectedItems().length;
@@ -470,14 +480,14 @@ function startDrag(e,settings){drag={...settings,changed:false};$('viewport').se
 function selectItem(kind,id){setSelected(kind,id);}
 function selectAllPage(){if(!vp)return;clearSelected();
   for(const [kind,items] of [['ap',pageAps()],['pole',state.showPoles?pagePoles():[]],
-    ['wall',state.showWalls?pageWalls().filter(w=>w.show!==false||w.showLabel===true):[]]]){
+    ['wall',state.showWalls?pageWalls().filter(w=>w.show!==false||w.showLabel===true):[]],['markup',state.markups.filter(onPage)]]){
     for(const item of items){selectedKeys.add(selectionKey(kind,item.id));selected={kind,id:item.id};}}
   syncSelection();drawOverlay();status(`Selected ${selectedKeys.size} visible item${selectedKeys.size===1?'':'s'} on page ${pageNum}.`);
 }
 function startItemMove(e,p,kind,item){if(selectedItems().length>1){const originals=selectedItems().map(({kind,item})=>({kind,id:item.id,original:JSON.parse(JSON.stringify(item))}));
     $('bulkGuide').hidden=true;startDrag(e,{kind:'group-move',start:p,originals,selectionTarget:{kind,id:item.id}});return;}
   $('bulkGuide').hidden=true;
-  if(kind==='wall')startDrag(e,{kind:'wall-move',id:item.id,start:p,original:JSON.parse(JSON.stringify(item)),selectionTarget:{kind,id:item.id}});
+  if(kind==='wall'||kind==='markup')startDrag(e,{kind:kind==='markup'?'markup-move':'wall-move',id:item.id,start:p,original:JSON.parse(JSON.stringify(item)),selectionTarget:{kind,id:item.id}});
   else startDrag(e,{kind:kind==='ap'?'move':'pole-move',id:item.id,start:p,x:item.x,y:item.y,selectionTarget:{kind,id:item.id}});
 }
 function marqueeSelect(start,end,additive=false){const [x1,x2]=[Math.min(start[0],end[0]),Math.max(start[0],end[0])];
@@ -485,6 +495,7 @@ function marqueeSelect(start,end,additive=false){const [x1,x2]=[Math.min(start[0
   if(!additive)clearSelected();
   const inside=(x,y)=>x>=x1&&x<=x2&&y>=y1&&y<=y2;
   const add=(kind,item)=>{selectedKeys.add(selectionKey(kind,item.id));selected={kind,id:item.id};};
+  state.markups.filter(onPage).forEach(m=>{if(inside(m.x,m.y))add('markup',m);});
   pageAps().forEach(ap=>{if(inside(ap.x,ap.y))add('ap',ap);});
   if(state.showPoles)pagePoles().forEach(p=>{if(inside(p.x,p.y))add('pole',p);});
   if(state.showWalls)pageWalls().forEach(w=>{if(w.show===false&&w.showLabel!==true)return;
@@ -494,6 +505,7 @@ function marqueeSelect(start,end,additive=false){const [x1,x2]=[Math.min(start[0
 }
 function pointerDown(e){if(!vp||e.button!==0)return;closeContext();const p=toView(e),target=e.target;
   if(!inDrawing(p))return;
+  if(tool.startsWith('markup-')){const kind=tool.slice(7),two=['move','arrow','line'].includes(kind);if(two&&!markupStart){markupStart=p;drawOverlay();status('Click the destination point. Esc cancels.');return;}const a=markupStart||p;remember();const m={type:'markup',kind,id:state.nextId++,page:pageNum,x:a[0],y:a[1],note:$('newMarkupText').value.trim().slice(0,120),...(two?{x2:p[0],y2:p[1]}:{})};state.markups.push(m);markupStart=null;setMode('select');setSelected('markup',m.id);draw();return;}
   if(tool==='wall'){
     const shape=$('obstructionShape').value;
     if(isFreeform(shape)){
@@ -513,10 +525,11 @@ function pointerDown(e){if(!vp||e.button!==0)return;closeContext();const p=toVie
   const handle=target.closest?.('[data-handle]'),wallHandle=target.closest?.('[data-wall-handle]'),boundary=target.closest?.('[data-boundary-ap]');
   const wallLabel=target.closest?.('[data-wall-label]');
   const apEl=target.closest?.('[data-ap]'),wallEl=target.closest?.('[data-wall]'),poleEl=target.closest?.('[data-pole]');
-  const hit=apEl?{kind:'ap',id:Number(apEl.dataset.ap)}:poleEl?{kind:'pole',id:Number(poleEl.dataset.pole)}:wallEl?{kind:'wall',id:Number(wallEl.dataset.wall)}:null;
+  const markEl=target.closest?.('[data-markup]');const hit=markEl?{kind:'markup',id:Number(markEl.dataset.markup)}:apEl?{kind:'ap',id:Number(apEl.dataset.ap)}:poleEl?{kind:'pole',id:Number(poleEl.dataset.pole)}:wallEl?{kind:'wall',id:Number(wallEl.dataset.wall)}:null;
   if(tool==='select'&&hit&&(e.shiftKey||(bulkMode&&!isSelected(hit.kind,hit.id)))){
     if(bulkMode)rememberBulkGuidePoint(e);
     setSelected(hit.kind,hit.id,true,!!e.shiftKey);return;}
+  if(markEl){const m=state.markups.find(m=>m.id===Number(markEl.dataset.markup));if(m){if(!isSelected('markup',m.id))selectItem('markup',m.id);startItemMove(e,p,'markup',m);}return;}
   if(handle&&apEl){const ap=state.devices.find(m=>m.id===Number(apEl.dataset.ap));if(!ap)return;
     const index=Number(handle.dataset.handle),a=C.angle(index)+(Number(ap.rot)||0)*Math.PI/180;
     const reachFt=C.outerReach(ap,state.viewRadio),shape={...ap,rangeFt:reachFt};
@@ -557,12 +570,12 @@ function pointerMove(e){if(!drag){if(isFreeform(pendingWall?.shape)&&tool==='wal
   if(!drag.changed){if(Math.hypot(p[0]-drag.start[0],p[1]-drag.start[1])<3/zoom)return;remember();drag.changed=true;}
   if(drag.kind==='move'||drag.kind==='pole-move'){const items=drag.kind==='move'?state.devices:state.poles,ap=items.find(m=>m.id===drag.id);
     if(!ap)return;ap.x=drag.x+p[0]-drag.start[0];ap.y=drag.y+p[1]-drag.start[1];}
-  if(drag.kind==='wall-move'){const w=state.walls.find(m=>m.id===drag.id);if(w){
+  if(drag.kind==='wall-move'||drag.kind==='markup-move'){const w=(drag.kind==='markup-move'?state.markups:state.walls).find(m=>m.id===drag.id);if(w){
     Object.assign(w,drag.original);translateObstruction(w,p[0]-drag.start[0],p[1]-drag.start[1]);}}
   if(drag.kind==='group-move')for(const entry of drag.originals){const item=collectionFor(entry.kind).find(m=>m.id===entry.id);if(!item)continue;
     Object.assign(item,JSON.parse(JSON.stringify(entry.original)));
     const dx=p[0]-drag.start[0],dy=p[1]-drag.start[1];
-    if(entry.kind==='wall')translateObstruction(item,dx,dy);else{item.x+=dx;item.y+=dy;}}
+    if(entry.kind==='wall'||entry.kind==='markup')translateObstruction(item,dx,dy);else{item.x+=dx;item.y+=dy;}}
   if(drag.kind==='wall-label'){const w=state.walls.find(m=>m.id===drag.id);if(w){
     w.labelDx=drag.dx+p[0]-drag.start[0];w.labelDy=drag.dy+p[1]-drag.start[1];}}
   if(drag.kind==='handle'){const ap=state.devices.find(m=>m.id===drag.id);if(ap){const delta=(p[0]-drag.start[0])*drag.unit[0]+(p[1]-drag.start[1])*drag.unit[1];
@@ -595,6 +608,8 @@ function pointerUp(e){if(!drag)return;const d=drag;drag=null;
 }
 function bind(){
   $('dismissStatus').onclick=dismissStatus;
+  document.querySelectorAll('[data-markup-kind]').forEach(b=>b.onclick=()=>{if(!vp){status('Open a PDF drawing first.');return;}setMode('markup-'+b.dataset.markupKind);status('Click the drawing to place '+b.textContent.trim()+'; arrows and lines require two points.');});
+  $('markupText').onchange=()=>{const m=selected?.kind==='markup'?itemForSelection():null;if(m){remember();m.note=$('markupText').value.trim().slice(0,120);draw();}};
   $('openBtn').onclick=()=>$('pdfFile').click();$('pdfFile').onchange=e=>{const f=e.target.files?.[0];if(f)void openPdf(f);e.target.value='';};
   $('pageSel').onchange=e=>{pageNum=Number(e.target.value);void renderPage();};
   $('scaleSel').onchange=e=>{state.scaleInch=Number(e.target.value);draw();};
@@ -722,16 +737,16 @@ function bind(){
     if(selectedItems().length&&e.key.startsWith('Arrow')){e.preventDefault();
       const step=e.shiftKey?10:1,dx=e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0;
       const dy=e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0;
-      remember();for(const {kind,item} of selectedItems()){if(kind==='wall')translateObstruction(item,dx,dy);else{item.x+=dx;item.y+=dy;}}draw();}
+      remember();for(const {kind,item} of selectedItems()){if(kind==='wall'||kind==='markup')translateObstruction(item,dx,dy);else{item.x+=dx;item.y+=dy;}}draw();}
   });
-  window.AHTDrawingAlignment.install({anchor:'openBtn',ready:()=>!!(pdfDoc&&vp),count:()=>state.devices.length+state.walls.length+state.poles.length,page:()=>pageNum,point:e=>{const p=toView(e);return p[0]>=0&&p[1]>=0&&p[0]<=vp.width&&p[1]<=vp.height?p:null;},capture:()=>JSON.stringify({devices:state.devices,walls:state.walls,poles:state.poles}),restore:raw=>Object.assign(state,JSON.parse(raw)),opacityElements:()=>[$('overlay'),$('heatCanvas')],move:(dx,dy,page,scale=1,angle=0)=>{for(const m of [...state.devices,...state.poles,...state.walls])if(page===null||(m.page||1)===page)AHTDrawingAlignment.transformMarker(m,dx,dy,scale,angle,0,0);},undo:remember,redraw:()=>{syncSelection();draw();},status});
+  window.AHTDrawingAlignment.install({anchor:'openBtn',ready:()=>!!(pdfDoc&&vp),count:()=>state.devices.length+state.walls.length+state.poles.length+state.markups.length,page:()=>pageNum,point:e=>{const p=toView(e);return p[0]>=0&&p[1]>=0&&p[0]<=vp.width&&p[1]<=vp.height?p:null;},capture:()=>JSON.stringify({devices:state.devices,walls:state.walls,poles:state.poles,markups:state.markups}),restore:raw=>Object.assign(state,JSON.parse(raw)),opacityElements:()=>[$('overlay'),$('heatCanvas')],move:(dx,dy,page,scale=1,angle=0)=>{for(const m of [...state.devices,...state.poles,...state.walls,...state.markups])if(page===null||(m.page||1)===page)AHTDrawingAlignment.transformMarker(m,dx,dy,scale,angle,0,0);},undo:remember,redraw:()=>{syncSelection();draw();},status});
 window.AHTDesignComparison.install({anchor:'openBtn',ready:()=>!!(pdfDoc&&vp),pdfIds:["planCanvas","wifiSharpCrop"],markIds:["overlay","heatCanvas"],status});
-  updateUndo();updateMode();status('Ready · Pilot v0.6.3');
+  updateUndo();updateMode();status('Ready');
 }
 const wifiLayers=[
 {id:'aps',name:'Wi-Fi Access Points'},{id:'coverage',name:'Wi-Fi Signal Coverage'},
 {id:'obstructions',name:'Obstruction Outlines'},{id:'obstruction_labels',name:'Obstruction Labels'},
-{id:'poles',name:'CCTV Poles & Mounts'},{id:'labels',name:'AP Labels'},{id:'key',name:'Drawing Key - Combined'}];
+{id:'poles',name:'CCTV Poles & Mounts'},{id:'labels',name:'AP Labels'},{id:'markups',name:'General Markups'},{id:'key',name:'Drawing Key - Combined'}];
 async function wifiOwner(interactive=false){
   try{const access=window.parent!==window?window.parent.AHTLayeredPdfAccess:null;
     return !!(access?.eligible?.()&&await access.check({interactive}));
@@ -745,7 +760,7 @@ async function setupWifiLayeredExport(){
     if(!pdfBytes||!pdfDoc){status('Open a PDF drawing first.');return;}
     if(!await wifiOwner(false)&&!await wifiOwner(true)){status('System Owner verification required.');return;}
     try{window.AHTLayerExportSetup.open({definitions:wifiLayers,storageKey:'aht:wifi:layered-pdf-setup:v1',
-      customPresets:[{id:'all',label:'Everything On'},{id:'simple',label:'Client Simplified',apply:rows=>rows.map(x=>({...x,include:['aps','coverage','labels','key'].includes(x.id),visible:true}))},{id:'no_heat',label:'Start Without Coverage',apply:rows=>rows.map(x=>({...x,include:true,visible:x.id!=='coverage'}))},{id:'reset',label:'Reset Defaults'}],
+      customPresets:[{id:'all',label:'Everything On'},{id:'simple',label:'Client Simplified',apply:rows=>rows.map(x=>({...x,include:['aps','coverage','labels','markups','key'].includes(x.id),visible:true}))},{id:'no_heat',label:'Start Without Coverage',apply:rows=>rows.map(x=>({...x,include:true,visible:x.id!=='coverage'}))},{id:'reset',label:'Reset Defaults'}],
       help:'Global drawing visibility does not control layered exports. Individual AP coverage and obstruction display settings still apply. The combined key follows the editor visibility settings.',
       onExport:settings=>exportPdf(settings)});
     }catch(e){status('Layer setup failed: '+e.message);}
@@ -756,13 +771,15 @@ async function exportPdf(layerSettings=null){
   if(!window.PDFLib){status('PDF exporter is unavailable.');return;}
   const btn=$('pdfBtn');btn.disabled=true;status('Exporting all pages with Wi-Fi heat maps…');
   try{
-    const {PDFDocument,StandardFonts,rgb,degrees}=window.PDFLib,doc=await PDFDocument.load(pdfBytes.slice());
+    const {PDFDocument,StandardFonts,rgb,degrees}=window.PDFLib,source=await PDFDocument.load(pdfBytes.slice()),doc=await PDFDocument.create();
+    // Rebuild object IDs: incremental PDFs can contain multiple generations of one object, which pdf-lib's classic xref writer cannot serialize safely.
+    for(const page of await doc.copyPages(source,source.getPageIndices()))doc.addPage(page);
     const layers=layerSettings?window.AHTPdfLayers.create(doc,window.PDFLib,layerSettings):null;
     const inLayer=(page,id,draw)=>!layers?draw():layers.refs.has(id)?layers.withLayer(page,id,draw):undefined;
     const font=await doc.embedFont(StandardFonts.HelveticaBold),plainFont=await doc.embedFont(StandardFonts.Helvetica),pages=doc.getPages(),ppf=pointsPerFoot();
     for(let p=1;p<=pages.length;p++){
       const aps=state.devices.filter(m=>(m.page||1)===p),walls=state.walls.filter(m=>(m.page||1)===p),poles=state.poles.filter(m=>(m.page||1)===p);
-      if(!aps.length&&!walls.length&&!poles.length)continue;
+      const markups=state.markups.filter(m=>(m.page||1)===p);if(!aps.length&&!walls.length&&!poles.length&&!markups.length)continue;
       const src=await pdfDoc.getPage(p),viewport=src.getViewport({scale:1}),page=pages[p-1];
       const conv=(x,y)=>viewport.convertToPdfPoint(x,y),bottomLeft=conv(0,viewport.height),bottomRight=conv(viewport.width,viewport.height),topLeft=conv(0,0);
       const angle=Math.atan2(bottomRight[1]-bottomLeft[1],bottomRight[0]-bottomLeft[0]);
@@ -796,6 +813,7 @@ async function exportPdf(layerSettings=null){
         C.poleHeads(pole,17*(pole.size||1)).forEach(h=>{const end=conv(h.x,h.y);page.drawLine({start:{x:origin[0],y:origin[1]},end:{x:end[0],y:end[1]},thickness:2,color:ink});page.drawCircle({x:end[0],y:end[1],size:3.6,color:rgb(.24,.34,.49)});});}));
       aps.forEach(ap=>{const a=conv(ap.x,ap.y),size=apIconScale(ap);inLayer(page,'aps',()=>{page.drawCircle({x:a[0],y:a[1],size:7*size,color:rgb(.91,.97,1),borderColor:rgb(.1,.38,.61),borderWidth:2*size});
         page.drawCircle({x:a[0],y:a[1],size:2*size,color:rgb(.1,.38,.61)});});inLayer(page,'labels',()=>label(ap.name||'AP',ap.x+13*size,ap.y-9*size,9));});
+      markups.forEach(m=>inLayer(page,'markups',()=>{const hex=markupColor(m).slice(1),color=rgb(...[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255)),a=conv(m.x,m.y),end=m.x2!==undefined?[m.x2,m.y2]:null;const seg=(u,v)=>{const A=conv(...u),B=conv(...v);page.drawLine({start:{x:A[0],y:A[1]},end:{x:B[0],y:B[1]},color,thickness:2.4});};if(end){seg([m.x,m.y],end);const angle=Math.atan2(end[1]-m.y,end[0]-m.x);if(m.kind!=='line')for(const d of [-.5,.5])seg(end,[end[0]-10*Math.cos(angle+d),end[1]-10*Math.sin(angle+d)]);}else{page.drawCircle({x:a[0],y:a[1],size:10,color:rgb(1,1,1),borderColor:color,borderWidth:2});const pt=conv(m.x-5,m.y+5);page.drawText(({add:'+',remove:'X',note:'N'})[m.kind]||'N',{x:pt[0],y:pt[1],font,size:15,color,rotate:degrees(angle*180/Math.PI)});}if(m.note){const pt=conv((end?.[0]??m.x)+12,(end?.[1]??m.y)-8);page.drawText(asci(m.note),{x:pt[0],y:pt[1],font,size:12,color,rotate:degrees(angle*180/Math.PI)});}}));
       label('PRELIMINARY WIFI COVERAGE - ILLUSTRATIVE ONLY',24,24,9);
       if(window.ahtDrawingKey){
         const rotation=degrees(angle*180/Math.PI);
@@ -813,7 +831,8 @@ async function exportPdf(layerSettings=null){
             ...(fill?{color:fill,opacity}:{}),...(stroke?{borderColor:stroke,borderOpacity,borderWidth}:{})});
         };
         const drawIconPdf=(dev,x,y,size)=>{const center=conv(x,y),color=hexRgb(dev.color),s=size*.5;
-          if(dev.kind==='wifi-ap'){
+          if(dev.kind==='wifi-markup'){keyText(({add:'+',remove:'X',move:'>',note:'N',arrow:'>',line:'-'})[dev.markupKind]||'N',x-s*.5,y+s*.45,size*.8,color,true);}
+  else if(dev.kind==='wifi-ap'){
             page.drawCircle({x:center[0],y:center[1],size:s*.38,color:rgb(.91,.97,1),borderColor:color,borderWidth:Math.max(1,size*.08)});
             page.drawCircle({x:center[0],y:center[1],size:s*.12,color});
           }else if(dev.kind==='wifi-pole'){
