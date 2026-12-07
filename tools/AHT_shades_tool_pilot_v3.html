@@ -572,6 +572,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="aht-pdf-annotation-cleanup-v1.js?v=20261207-01490"></script>
 <script src="aht-drawing-key-v1.js?v=20261125-legend2"></script>
 <script src="aht-drawing-compatibility-v1.js?v=20261129-2"></script>
 <script src="aht-drawing-alignment-v1.js?v=20261129-4"></script>
@@ -1860,6 +1861,7 @@ async function exportDisciplinePdf(settings=null){
   try {
     const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
     const doc = await PDFDocument.load(pdfBytes.slice(0));
+    window.AHTPdfAnnotationCleanup.removeAutoCADSHX(doc, PDFLib);
     const layers=settings?window.AHTPdfLayers.create(doc,PDFLib,settings):null;
     const inLayer=(page,id,draw)=>!layers?draw():layers.refs.has(id)?layers.withLayer(page,id,draw):undefined;
     const originalPages = doc.getPages();

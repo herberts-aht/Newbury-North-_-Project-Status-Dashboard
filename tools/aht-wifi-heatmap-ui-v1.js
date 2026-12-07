@@ -789,6 +789,7 @@ async function exportPdf(layerSettings=null){
     const {PDFDocument,StandardFonts,rgb,degrees}=window.PDFLib,source=await PDFDocument.load(pdfBytes.slice()),doc=await PDFDocument.create();
     // Rebuild object IDs: incremental PDFs can contain multiple generations of one object, which pdf-lib's classic xref writer cannot serialize safely.
     for(const page of await doc.copyPages(source,source.getPageIndices()))doc.addPage(page);
+    window.AHTPdfAnnotationCleanup.removeAutoCADSHX(doc, window.PDFLib);
     const layers=layerSettings?window.AHTPdfLayers.create(doc,window.PDFLib,layerSettings):null;
     const inLayer=(page,id,draw)=>!layers?draw():layers.refs.has(id)?layers.withLayer(page,id,draw):undefined;
     const font=await doc.embedFont(StandardFonts.HelveticaBold),plainFont=await doc.embedFont(StandardFonts.Helvetica),pages=doc.getPages(),ppf=pointsPerFoot();
