@@ -15,6 +15,7 @@ jobs:
           node-version: '22'
       - run: |
           for f in tools/aht-studio-*-pilot.js; do node --check "$f"; done
+          node --check tests/studio-browser-pilot.cjs
           node --test tests/studio-*-pilot.test.cjs
 
   browser:
