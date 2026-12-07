@@ -90,3 +90,7 @@ V0.19 unit passed; browser script did not execute due to a duplicate stress-test
 
 ## V0.21 — hosted workflow acceptance and handoff readiness
 V0.20 CI run 47778013916 passed both jobs (14 unit checks; stress fixture reported 189 ms load, 1,440 markers). No new design changes. Await Studio-specific source open callback in the existing picker instead of dispatching a generic file-input event and closing before render completion. Recheck owner access around source download; confirm source/revision replacement. Add browser integration using the actual host adapter in an iframe with a mock picker; denies unapproved startup, allows synthetic source open, saves master package, verifies source bytes and editable work, reopens after a local edit, rejects later save when access revoked. This is simulated, not Microsoft/Graph/SharePoint validation. Tests pending.
+
+
+## V0.22 — hosted test syntax correction
+V0.21 CI run 47781402078 stopped before executing tests: duplicate hb declaration in the added hosted browser scenario. Isolate that scenario in a separate lexical scope and give the stage bounds a descriptive name. No functional or visual changes. Verify new run before declaring hosted acceptance passed. V0.20 remains the last fully verified build. Production unchanged.

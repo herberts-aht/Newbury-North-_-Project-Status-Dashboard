@@ -1,6 +1,6 @@
 # Integrated Design Studio — first Mac test
 ## Scope
-Isolated branch pilot only. No production deployment or live SharePoint changes. Begin with a synthetic or explicitly approved nonconfidential clean PDF. No new design overhaul for this first review. Current version V0.21; check its CI status before testing. V0.20 passed full automated regression and large synthetic drawing fixture.
+Isolated branch pilot only. No production deployment or live SharePoint changes. Begin with a synthetic or explicitly approved nonconfidential clean PDF. No new design overhaul for this first review. Current version V0.22; check its CI status before testing. V0.20 passed full automated regression and large synthetic drawing fixture.
 ## Start
 In a private GitHub Codespace for this repository:
 ```powershell
