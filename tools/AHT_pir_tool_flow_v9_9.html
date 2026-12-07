@@ -427,7 +427,7 @@
           <div class="muted">Wall PIR only: aim the sensor and adjust its viewing angle. You can also drag the yellow direction and angle handles while it is selected.</div>
         </div>
         <label class="lbl">Sensor symbol / coverage color</label>
-        <div class="row"><input type="color" id="vcolor" value="#10b7b6" style="height:30px;padding:2px;flex:none;width:44px"><button id="vcNew">Restore default color</button></div>
+        <div class="row"><input type="color" id="vcolor" value="#10b7b6" style="height:30px;padding:2px;flex:none;width:44px"><button id="vcNew">Restore default color</button></div><label for="pirCoverageColor">Coverage color</label><div class="row"><input type="color" id="pirCoverageColor" value="#10b7b6" style="height:30px;padding:2px;flex:none;width:44px"><button id="pirCoverageReset">Restore coverage color</button></div><label for="pirCoverageOpacity">Coverage opacity <output id="pirCoverageValue"></output></label><input id="pirCoverageOpacity" type="range" min="0" max="100" step="1" value="10" style="width:100%">
         <div class="muted">Coverage size is a relative drawing guide, not feet or a verified detection pattern. LOS allows a substantially larger illustration. The translucent preview is excluded from PDF export.</div>
       </div>
 
@@ -904,8 +904,8 @@ function actualDev(dev, m) {
 function pStyle(dev, m) {
   const S = CFG.preview && CFG.preview.style;
   const base = S ? S : { fill: dev.color, fillOpacity: 0.10, stroke: dev.color, strokeOpacity: 0.65, strokeWidth: 1.4 };
-  const c = (m && m.vcolor) || dev.vcolor;
-  return c ? Object.assign({}, base, { fill: c, stroke: c }) : base;
+  const c = (m && (m.coverageColor || m.vcolor)) || dev.vcolor;
+  return Object.assign({}, base, c ? {fill:c,stroke:c} : {}, Number.isFinite(m?.coverageOpacity)?{fillOpacity:m.coverageOpacity/100}:{});
 }
 function previewPoly(m, spec) {
   const pts = [];
@@ -1498,7 +1498,8 @@ function updatePanels() {
     $('rotRow').style.display = dev.rotatable && m.type !== 'oswall' ? 'block' : 'none';
     const vsp = previewSpec(dev, m); $('viewRow').style.display = vsp ? 'block' : 'none';
     if (vsp) {
-      $('vcolor').value = pStyle(dev, m).fill;
+      $('vcolor').value = m.vcolor || dev.vcolor || dev.color;
+      const ps=pStyle(dev,m);$('pirCoverageColor').value=ps.fill;$('pirCoverageOpacity').value=Math.round(ps.fillOpacity*100);$('pirCoverageValue').textContent=$('pirCoverageOpacity').value;
       $('sensorPreviewTitle').textContent = dev.key==='oslos' ? 'Wired Occupancy / Extended Coverage Preview' : 'Discrete PIR / Coverage Preview';
       $('rngRange').max=String(dev.maxCoverage || 10);
       $('rngRange').value = vsp.size;
@@ -1555,6 +1556,10 @@ $('rngRange').onpointerdown = () => pushUndo();
 const setSel = (fn, msg) => { if (!sel.size) return; pushUndo(); sel.forEach(id => { const m = markers.find(x => x.id === id); if (m) fn(m); }); refresh(); if (msg) status(msg); };
 $('vcolor').oninput = e => setSel(m => { m.vcolor = e.target.value; });
 $('vcNew').onclick = () => setSel(m => { delete m.vcolor; });
+$('pirCoverageColor').onchange=e=>setSel(m=>{m.coverageColor=e.target.value;});
+$('pirCoverageReset').onclick=()=>setSel(m=>{delete m.coverageColor;delete m.coverageOpacity;});
+$('pirCoverageOpacity').oninput=e=>{$('pirCoverageValue').textContent=e.target.value;};
+$('pirCoverageOpacity').onchange=e=>setSel(m=>{m.coverageOpacity=+e.target.value;});
 $('rngRange').oninput = e => { const v = parseFloat(e.target.value); sel.forEach(id => { const m = markers.find(x => x.id === id); if (m && DEV[m.type]?.preview) { m.coverageSize = v; m.showRange = true; } }); $('rngVal').textContent = v.toFixed(1); refresh(); };
 // Wall PIR directional coverage controls (screen preview only).
 $('wallDirRange').onpointerdown = $('wallAngleRange').onpointerdown = () => pushUndo();
@@ -1921,7 +1926,7 @@ async function exportLightingPdf(settings=null){
     const wPdf = (t, f) => font.widthOfTextAtSize(t, f);
     areas.forEach(m => inLayer(page,'areas',()=>{ const r = areaRect(m), col = hexRgb(m.color || AREA_COL, PDFLib), sw = areaSw(); const rp = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
       polygon(rp, col, m.shade == null ? 0.12 : m.shade, null, 0, 0); polygon(rp, null, 0, col, 1, sw, [sw * 4, sw * 3]); }));
-    if(layers)PM.forEach(m=>{const dev=DEV[m.type];if(!dev?.preview||m.showRange!==true)return;const spec=previewSpec(dev,m);if(!spec)return;inLayer(page,'coverage',()=>polygon(previewPoly(m,spec),hexRgb(dev.color,PDFLib),.12,hexRgb(dev.color,PDFLib),.6,1));});
+    if(layers)PM.forEach(m=>{const dev=DEV[m.type];if(!dev?.preview||m.showRange!==true)return;const spec=previewSpec(dev,m);if(!spec)return;const ps=pStyle(dev,m);inLayer(page,'coverage',()=>polygon(previewPoly(m,spec),hexRgb(ps.fill,PDFLib),ps.fillOpacity,hexRgb(ps.stroke,PDFLib),ps.strokeOpacity,1));});
     PM.forEach(m => {
       const dev = ahtBulkDisplayDev(DEV[m.type],m); if (!dev) return; const c = hexRgb(dev.color, PDFLib);
       const dm = d0 * (m.size || 1);
@@ -2169,3 +2174,4 @@ window.ahtDrawingKey=AHTDrawingKey.create({toolName:CFG.fileTag,getMarkers:()=>m
 <script src="aht-drawing-export-ui-v1.js?v=20261129-fileflow5"></script>
 </body>
 </html>
+

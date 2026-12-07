@@ -21,8 +21,8 @@ function geometry(d,m,dev,settings,iconScale){
  const pts=[];if(s.cone)pts.push([m.x,m.y]);
  const n=s.cone?28:56;
  for(let i=0;i<=(s.cone?n:n-1);i++){const a=((m.rot||0)-s.angle/2+s.angle*i/n)*Math.PI/180;pts.push([m.x+Math.sin(a)*s.radius,m.y-Math.cos(a)*s.radius]);}
- const color=/^#[0-9a-f]{6}$/i.test(m.vcolor||'')?m.vcolor:dev.color;
- return {polys:[{pts,fill:color,stroke:color,sw:1.2,fo:.10,so:.65}],texts:[]};
+ const color=/^#[0-9a-f]{6}$/i.test(m.coverageColor||m.vcolor||'')?(m.coverageColor||m.vcolor):dev.color;
+ return {polys:[{pts,fill:color,stroke:color,sw:1.2,fo:Number.isFinite(m.coverageOpacity)?clamp(m.coverageOpacity/100,0,1):.10,so:.65}],texts:[]};
 }
 root.StudioCoverage={supported,spec,geometry};
 })(typeof window!=='undefined'?window:globalThis);

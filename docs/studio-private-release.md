@@ -5,3 +5,7 @@ Selective release from the current main. Existing standalone editors and documen
 ## V0.24 / dashboard V0.14.93
 
 Owner-only Studio beta: auto-open after verified dashboard authorization, compact sidebar and Save / Export modal, right-click copy/paste and object commands, CCTV direct aim/reach/angle handles and independent view border/fill/extended range, active Wi-Fi AP selection and foreground shape handles. SharePoint remains disabled. Standalone editors are unchanged.
+
+## V0.25 / dashboard V0.14.94
+
+Relative whole-number visual sliders retain native saved values; direct symbol rotation, size and dimension handles, editable PIR coverage color and opacity, same-type appearance updates, and per-sheet movable/resizable drawing keys. Studio markup includes new/remove/relocate, arrow notes and areas. Studio master JSON and layered PDF preserve annotations; Wi-Fi standalone JSON carries annotations as Studio-only metadata. Lighting/PIR standalone gains independent coverage color and opacity. Owner gate and SharePoint isolation are unchanged.
