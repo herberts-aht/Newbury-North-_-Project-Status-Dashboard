@@ -23,7 +23,7 @@
     devices: {name: 'Device Locations', path: 'tools/AHT_device_locations_pilot_v1.html?v=20261207-01491'},
     wifi: {name: 'Wi-Fi Heat Map', path: 'tools/AHT_wifi_heatmap_pilot_v1.html?v=20261207-01491'},
     access: {name: 'Access Control', path: 'tools/AHT_access_workflow_pilot_v3.html?v=20261207-01491'},
-    studio: {name: 'Integrated Design Studio', path: 'tools/AHT_integrated_design_studio_pilot.html?v=20261207-studio23'},
+    studio: {name: 'Integrated Design Studio', path: 'tools/AHT_integrated_design_studio_pilot.html?v=20261207-studio24'},
     labels: {name: 'Wire Label Printer', path: 'tools/AHT_Wire_Label_Print_Tool.html?v=20261030-label-sharepoint-v1'},
     forms: {name: 'Project Forms', path: 'tools/aht-project-forms.html'}
   });
