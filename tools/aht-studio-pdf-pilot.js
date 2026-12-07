@@ -51,18 +51,19 @@ async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,key
  if(state.key?.enabled&&keyFor&&layered){selected.definitions.push({id:'studio_key',name:'Drawing Key - Combined'});selected.visibility.studio_key=true;}
  if(!detailed&&includeCoverage&&coverageFor&&layered)for(const d of selected.included){selected.definitions.push({id:'studio_'+d+'_coverage',name:labels[d]+' - Illustrative coverage'});selected.visibility['studio_'+d+'_coverage']=options[d].visible===true;}
  const groups=layered?layerEngine.create(doc,lib,{definitions:selected.definitions,visibility:selected.visibility}):null;
- for(let p=1;p<=doc.getPageCount();p++){
+ const pageIndex=root.StudioPerformance.index(state,selected.included),keyState=detailed&&state.key?.enabled?root.StudioCore.clone(state):state;if(detailed&&state.key?.enabled)for(const d of selected.included)keyState.disciplines[d].markers=keyState.disciplines[d].markers.filter(m=>selected.enabled[d].includes(groupFor(d,m)));
+ for(let p=1;p<=doc.getPageCount();p++){const items=pageIndex.get(p)||{},cov=new Map();const getCoverage=(d,m)=>{const k=d+':'+m.id;if(!cov.has(k))cov.set(k,coverageFor(d,m,state));return cov.get(k);};
   const vp=(await sourceDoc.getPage(p)).getViewport({scale:1}),page=doc.getPages()[p-1];
-  if(detailed){for(const d of selected.included)for(const g of selected.enabled[d].filter(g=>coverageIds.has(g))){if(!coverageFor)continue;const draw=()=>{for(const m of state.disciplines[d].markers.filter(m=>(m.page||1)===p))drawParts(page,vp,splitCoverage(d,m,coverageFor(d,m,state),g),font,lib);};if(groups)groups.withLayer(page,'studio_'+d+'_'+g,draw);else draw();}for(const d of selected.included)for(const g of selected.enabled[d].filter(g=>!coverageIds.has(g))){const draw=()=>{for(const m of state.disciplines[d].markers.filter(m=>(m.page||1)===p&&groupFor(d,m)===g))drawParts(page,vp,partsFor(d,m,state),font,lib);};if(groups)groups.withLayer(page,'studio_'+d+'_'+g,draw);else draw();}}else{
-  if(includeCoverage&&coverageFor)for(const d of selected.included){const draw=()=>{for(const m of state.disciplines[d].markers.filter(m=>(m.page||1)===p))drawParts(page,vp,coverageFor(d,m,state),font,lib);};if(groups)groups.withLayer(page,'studio_'+d+'_coverage',draw);else draw();}
+  if(detailed){for(const d of selected.included)for(const g of selected.enabled[d].filter(g=>coverageIds.has(g))){if(!coverageFor)continue;const draw=()=>{for(const m of (items[d]||[]))drawParts(page,vp,splitCoverage(d,m,getCoverage(d,m),g),font,lib);};if(groups)groups.withLayer(page,'studio_'+d+'_'+g,draw);else draw();}for(const d of selected.included)for(const g of selected.enabled[d].filter(g=>!coverageIds.has(g))){const draw=()=>{for(const m of (items[d]||[]).filter(m=>groupFor(d,m)===g))drawParts(page,vp,partsFor(d,m,state),font,lib);};if(groups)groups.withLayer(page,'studio_'+d+'_'+g,draw);else draw();}}else{
+  if(includeCoverage&&coverageFor)for(const d of selected.included){const draw=()=>{for(const m of (items[d]||[]))drawParts(page,vp,coverageFor(d,m,state),font,lib);};if(groups)groups.withLayer(page,'studio_'+d+'_coverage',draw);else draw();}
   for(const d of selected.included){
-   const markers=state.disciplines[d].markers.filter(m=>(m.page||1)===p);
+   const markers=(items[d]||[]);
    if(!markers.length)continue;
    const draw=()=>{for(const m of markers)drawParts(page,vp,partsFor(d,m,state),font,lib);};
    if(groups)groups.withLayer(page,'studio_'+d,draw);else draw();
   }
   }
-  if(state.key?.enabled&&keyFor){const keyState=detailed?root.StudioCore.clone(state):state;if(detailed)for(const d of selected.included)keyState.disciplines[d].markers=keyState.disciplines[d].markers.filter(m=>selected.enabled[d].includes(groupFor(d,m)));const draw=()=>drawParts(page,vp,keyFor(keyState,p,selected.included,vp),font,lib);if(groups)groups.withLayer(page,'studio_key',draw);else draw();}
+  if(state.key?.enabled&&keyFor){const draw=()=>drawParts(page,vp,keyFor(keyState,p,selected.included,vp),font,lib);if(groups)groups.withLayer(page,'studio_key',draw);else draw();}
  }
  return doc.save();
 }

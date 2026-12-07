@@ -7,7 +7,7 @@ function plan(name,discipline){if(!Object.hasOwn(tools,discipline))throw Error('
 async function build({name,discipline,state,sourceBytes,sourceDoc,allowed,partsFor,keyFor,coverageFor,includeCoverage=false,options}){
  const C=root.StudioCore,P=root.StudioPDF;C.identity(state.source);
  const p=plan(name,discipline),master=discipline==='master';
- const work=master?C.clone(state):C.exportDiscipline(state,discipline,allowed[discipline]);
+ const work=master?C.importMaster(state,state,allowed):C.exportDiscipline(state,discipline,allowed[discipline]);
  const chosen=master?options:{[discipline]:{include:true,visible:true}};
  const pdf=await P.build({bytes:sourceBytes,sourceDoc,state,options:chosen,layered:master,allowed,partsFor,keyFor,coverageFor,includeCoverage});
  const blobs=[new Blob([pdf],{type:'application/pdf'}),new Blob([JSON.stringify(work,null,2)],{type:'application/json'}),new Blob([sourceBytes],{type:'application/pdf'})];
