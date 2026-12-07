@@ -12,7 +12,7 @@ const name = s=>PDFLib.PDFName.of(s);
 const annotations = (doc,page)=>doc.context.lookup(page.node.get(name('Annots')));
 const title = (doc,entry)=>doc.context.lookup(doc.context.lookup(entry).get(name('T')))?.decodeText();
 
-test('removes only AutoCAD SHX square annotations, including indirect arrays and dictionaries; keeps comments and layers',libRequired,async()=>{
+test('removes SHX squares and orphaned popups; keeps valid comments, popups, and layers',libRequired,async()=>{
   const {PDFDocument,PDFString,PDFHexString,rgb}=PDFLib;
   const doc=await PDFDocument.create(), c=doc.context;
   const page=doc.addPage([500,400]),p2=doc.addPage([300,700]),p3=doc.addPage([250,250]);
@@ -26,7 +26,18 @@ test('removes only AutoCAD SHX square annotations, including indirect arrays and
   const namedNote=c.register(make('Text',PDFString.of('AutoCAD SHX Text')));
   const link=c.register(make('Link'));
   const nearMatch=c.register(make('Square',PDFString.of('AutoCAD SHX Text review')));
-  page.node.set(name('Annots'),c.register(c.obj([shx,realSquare,shx2,realNote,namedNote,link,nearMatch])));
+  // A valid popup must be preserved; an SHX popup, a leftover popup
+  // for a removed Circle, and a popup without a parent must be removed.
+  const popup=parent=>c.register(c.obj({Type:name('Annot'),Subtype:name('Popup'),Rect:[10,10,40,40],...(parent?{Parent:parent}:{})}));
+  const validPopup=popup(realSquare);
+  c.lookup(realSquare).set(name('Popup'),validPopup);
+  const shxPopup=popup(shx);
+  c.lookup(shx).set(name('Popup'),shxPopup);
+  const oldCircle=c.register(make('Circle',PDFString.of('Reviewer')));
+  const orphanPopup=popup(oldCircle);
+  c.lookup(oldCircle).set(name('Popup'),orphanPopup);
+  const noParent=popup();
+  page.node.set(name('Annots'),c.register(c.obj([shx,realSquare,shx2,realNote,namedNote,link,nearMatch,validPopup,shxPopup,orphanPopup,noParent])));
   p2.node.set(name('Annots'),c.obj([c.register(make('Square',PDFString.of('AutoCAD SHX Text')))]));
   const group=c.register(c.obj({Type:name('OCG'),Name:PDFString.of('Existing layer')}));
   doc.catalog.set(name('OCProperties'),c.obj({OCGs:[group],D:{ON:[group]}}));
@@ -34,7 +45,7 @@ test('removes only AutoCAD SHX square annotations, including indirect arrays and
   const exportDoc=await PDFDocument.load(original);
   const before=exportDoc.getPage(0).node.get(name('Contents')).toString();
   const layers=exportDoc.catalog.get(name('OCProperties')).toString();
-  assert.equal(cleanup.removeAutoCADSHX(exportDoc,PDFLib),3);
+  assert.equal(cleanup.removeAutoCADSHX(exportDoc,PDFLib),6);
   assert.equal(cleanup.removeAutoCADSHX(exportDoc,PDFLib),0);
   assert.equal(exportDoc.getPage(0).node.get(name('Contents')).toString(),before);
   assert.equal(exportDoc.catalog.get(name('OCProperties')).toString(),layers);
@@ -43,11 +54,14 @@ test('removes only AutoCAD SHX square annotations, including indirect arrays and
   assert.deepEqual(exported.getPage(0).getCropBox(),{x:4,y:5,width:480,height:380});
   assert.equal(exported.getPage(0).getRotation().angle,90);
   const a=annotations(exported,exported.getPage(0));
-  assert.deepEqual(a.asArray().map(x=>title(exported,x)),['Builder','Reviewer','AutoCAD SHX Text',undefined,'AutoCAD SHX Text review']);
+  assert.deepEqual(a.asArray().map(x=>title(exported,x)),['Builder','Reviewer','AutoCAD SHX Text',undefined,'AutoCAD SHX Text review',undefined]);
+  const popupDict=exported.context.lookup(a.get(5));
+  assert.equal(popupDict.get(name('Subtype')),name('Popup'));
+  assert.equal(exported.context.lookup(popupDict.get(name('Parent'))),exported.context.lookup(a.get(0)));
   assert.equal(annotations(exported,exported.getPage(1)),undefined);
   assert.equal(annotations(exported,exported.getPage(2))?.size()||0,0);
   const unchanged=await PDFDocument.load(original);
-  assert.equal(annotations(unchanged,unchanged.getPage(0))?.size(),7);
+  assert.equal(annotations(unchanged,unchanged.getPage(0))?.size(),11);
 });
 
 test('every current drawing editor cleans its export copy before serialization; revision package captures that PDF',()=>{
@@ -66,19 +80,22 @@ test('every current drawing editor cleans its export copy before serialization; 
   assert.match(named,/blob:original\.blob,kind:'source'/);
 });
 
-test('real project PDF cleanup handles the existing 466 comments, including the Wi-Fi rebuild route',{skip:!PDFLib||!process.env.AHT_SHX_TEST_PDF},async()=>{
+test('real project PDF cleanup handles SHX and orphaned popups, including the Wi-Fi rebuild route',{skip:!PDFLib||!process.env.AHT_SHX_TEST_PDF},async()=>{
  const source=fs.readFileSync(process.env.AHT_SHX_TEST_PDF);
  const direct=await PDFLib.PDFDocument.load(source);
  const count=cleanup.removeAutoCADSHX(direct,PDFLib);
- assert.equal(count,466);
+ const expected=Number(process.env.AHT_SHX_TEST_COUNT);
+ assert.ok(Number.isInteger(expected)&&expected>0);
+ assert.equal(count,expected);
  const copySource=await PDFLib.PDFDocument.load(source),copy=await PDFLib.PDFDocument.create();
  for(const page of await copy.copyPages(copySource,copySource.getPageIndices()))copy.addPage(page);
- assert.equal(cleanup.removeAutoCADSHX(copy,PDFLib),466);
+ assert.equal(cleanup.removeAutoCADSHX(copy,PDFLib),expected);
  for(const [label,doc] of [['direct',direct],['wifi',copy]]){
    const bytes=await doc.save({useObjectStreams:false});
    const roundtrip=await PDFLib.PDFDocument.load(bytes);
    assert.equal(roundtrip.getPageCount(),3);
    assert.equal(cleanup.removeAutoCADSHX(roundtrip,PDFLib),0);
+   for(const page of roundtrip.getPages())assert.equal(annotations(roundtrip,page)?.size()||0,0);
    if(process.env.AHT_SHX_TEST_OUT)fs.writeFileSync(path.join(process.env.AHT_SHX_TEST_OUT,label+'.pdf'),bytes);
  }
 });

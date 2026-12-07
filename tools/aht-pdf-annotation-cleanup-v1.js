@@ -1,4 +1,5 @@
-/* Remove AutoCAD-generated SHX text comment markers from exported PDF copies.
+/* Remove AutoCAD-generated SHX text comment markers and detached popup
+   annotations from exported PDF copies.
    Do not flatten pages, strip real comments, change layers, or alter source bytes.
    The SHX glyphs themselves are already drawn in the page content. */
 (function(root){
@@ -13,7 +14,7 @@
       // normalizing page content or deleting indirect objects shared elsewhere.
       const annots = context.lookup(page.node.get(name('Annots')));
       if (!(annots instanceof PDFArray)) continue;
-      const keep = context.obj([]);
+      const candidates = [];
       let count = 0;
       for (let i = 0; i < annots.size(); i++) {
         const entry = annots.get(i);
@@ -26,7 +27,21 @@
         // Match both the specific producer title and annotation subtype.
         // Retain every other annotation, including real square markups.
         if (isSHX) count++;
-        else keep.push(entry);
+        else candidates.push({entry,annot,subtype});
+      }
+      // Previously cleaned PDFs can still contain popup annotations pointing
+      // at old comments/circles that are no longer in this page's Annots array.
+      // Acrobat may follow those Parent references and display the deleted
+      // markup. Keep a popup only when its non-popup parent is still on this
+      // page after the SHX filter. Object identity handles indirect references.
+      const activeParents = new Set(candidates.filter(x=>x.annot instanceof PDFDict &&
+        x.subtype !== name('Popup')).map(x=>x.annot));
+      const keep = context.obj([]);
+      for (const {entry,annot,subtype} of candidates) {
+        if (subtype === name('Popup') &&
+            !activeParents.has(context.lookup(annot.get(name('Parent'))))) {
+          count++;
+        } else keep.push(entry);
       }
       if (!count) continue;
       if (keep.size()) page.node.set(name('Annots'), keep);
