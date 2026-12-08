@@ -52,7 +52,7 @@ function apply(p,m,a,x,y,size){
 function radius(p,m,size,zoom,a){
  // Use the body, not any attached annotation, antenna or extended LiDAR arrow.
  const body=p.polys[bodyIndex(p,m,a)],r=body?Math.max(...body.pts.map(q=>Math.hypot(q[0]-m.x,q[1]-m.y))):size*.65;
- return Math.max(12/zoom,r+5/zoom);
+ return Math.max(9/zoom,r+3/zoom);
 }
 root.StudioCustom={fields,colors,validate,signature,directional,defaults,apply,radius,clean,isLinear};
 })(typeof window!=='undefined'?window:globalThis);

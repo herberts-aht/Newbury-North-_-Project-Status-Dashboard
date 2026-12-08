@@ -17,3 +17,7 @@ Studio-only markup parity: larger geometry-fitted palette previews for all disci
 ## V0.27 / dashboard V0.14.96
 
 Private Studio only: aligned size and rotation handles, curve midpoint control, drawing-local customization (name, lettering, fill, border, text color), distinct key rows and unchanged coverage. Standalone editors retain their current versions; custom appearance is a Studio feature.
+
+## V0.28 / dashboard V0.14.97
+
+Studio only: compact zoom-stable selection handles; Senstar paired-run icon, rounded screen/PDF geometry, independent editable route waypoints; drawing completion dock for Senstar and freeform Wi-Fi obstructions.
