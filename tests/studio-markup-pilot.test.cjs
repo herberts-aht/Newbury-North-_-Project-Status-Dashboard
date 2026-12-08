@@ -20,3 +20,13 @@ assert.equal(M.handle(ring,'rotate',220,200,b,{x:200,y:180}).rot,90);
 const area=M.newMarker('area',3,1,100,100,200,200,b);area.lx=150;area.ly=80;
 assert.equal(E.translate(area,10,20,b).ly,100);
 assert.equal(M.handle(area,'area-rb',230,240,b,{x:200,y:200}).x2,230);
+
+const r=M.newMarker('relocate',4,1,100,200,300,200,b);
+assert.equal(M.geometry(r,15,b).polys.filter(p=>p.stroke).length,2);
+const c=M.curve(r),bend=M.handle(r,'curve',c[0],c[1]-40,b,{x:c[0],y:c[1]});
+assert.equal(bend.cy,c[1]-40);assert.equal(E.translate(bend,10,20,b).cy,bend.cy+20);
+assert.notDeepEqual(M.geometry(bend,15,b),M.geometry(r,15,b));
+assert.equal(M.handle(bend,'move-end',330,240,b,{x:300,y:200}).x2,330);
+assert(M.removeTip(n,0));assert.deepEqual([n.x,n.y],[100,200]);assert.equal(n.extraTips.length,0);
+assert(!M.removeTip(n,0));n.fillColor='#123456';n.fillOpacity=.3;n.textColor='#654321';n.lineSize=2;n.headSize=2;
+const g=M.geometry(n,15,b);assert.equal(g.polys.at(-1).fill,'#123456');assert.equal(g.polys.at(-1).fo,.3);assert.equal(g.texts[0].color,'#654321');assert(M.geometry(area,15,b).polys[0].dash);

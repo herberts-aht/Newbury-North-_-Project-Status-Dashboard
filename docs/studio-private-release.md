@@ -9,3 +9,7 @@ Owner-only Studio beta: auto-open after verified dashboard authorization, compac
 ## V0.25 / dashboard V0.14.94
 
 Relative whole-number visual sliders retain native saved values; direct symbol rotation, size and dimension handles, editable PIR coverage color and opacity, same-type appearance updates, and per-sheet movable/resizable drawing keys. Studio markup includes new/remove/relocate, arrow notes and areas. Studio master JSON and layered PDF preserve annotations; Wi-Fi standalone JSON carries annotations as Studio-only metadata. Lighting/PIR standalone gains independent coverage color and opacity. Owner gate and SharePoint isolation are unchanged.
+
+## V0.26 / dashboard V0.14.95
+
+Studio-only markup parity: larger geometry-fitted palette previews for all disciplines; native-style revision icons; curved relocation with independent endpoints and bend; drag-to-draw areas and notes, dashed shaded areas, movable labels, note text/fill/opacity/line/head controls and individual arrow removal. Contextual equipment details and same-type markup appearance/color updates. No standalone editor or SharePoint changes.
