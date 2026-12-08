@@ -1,7 +1,7 @@
 /* Studio pilot: separate automatic key rows per discipline, only for present devices. */
 (function(root){'use strict';
 const names={lighting:'Lighting / PIR',devices:'Device Locations',shades:'Shades & Drapery',access:'Access Control',cctv:'CCTV & Perimeter',wifi:'Wi-Fi Heat Map'};
-function rows(state,page,disciplines,labelFor){const result=[];for(const d of disciplines){const counts=new Map();for(const m of state.disciplines[d].markers){if((m.page||1)!==page||root.StudioCore?.markupTypes.includes(m.type))continue;const label=labelFor(d,m);const k=m.type+'|'+label;const old=counts.get(k);if(old)old.count++;else counts.set(k,{d,type:m.type,label,count:1,marker:m});}if(counts.size)result.push({d,title:names[d]||d,rows:[...counts.values()].sort((a,b)=>a.label.localeCompare(b.label))});}return result;}
+function rows(state,page,disciplines,labelFor){const result=[];for(const d of disciplines){const counts=new Map();for(const m of state.disciplines[d].markers){if((m.page||1)!==page||root.StudioCore?.markupTypes.includes(m.type))continue;const label=labelFor(d,m);const k=JSON.stringify([m.type,label,root.StudioCustom?.signature(m)||'']);const old=counts.get(k);if(old)old.count++;else counts.set(k,{d,type:m.type,label,count:1,marker:m});}if(counts.size)result.push({d,title:names[d]||d,rows:[...counts.values()].sort((a,b)=>a.label.localeCompare(b.label))});}return result;}
 function layout(groups,vp,settings={},symbolFor){
  const result={polys:[],texts:[]};if(!groups.length||!settings.enabled)return result;
  const n=groups.reduce((sum,g)=>sum+g.rows.length+1,0),scale=Math.max(.3,Math.min(3,Number(settings.scale)||1)),fs=Math.max(5,Math.min(11,vp.width/100))*scale;

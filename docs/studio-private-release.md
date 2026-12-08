@@ -13,3 +13,7 @@ Relative whole-number visual sliders retain native saved values; direct symbol r
 ## V0.26 / dashboard V0.14.95
 
 Studio-only markup parity: larger geometry-fitted palette previews for all disciplines; native-style revision icons; curved relocation with independent endpoints and bend; drag-to-draw areas and notes, dashed shaded areas, movable labels, note text/fill/opacity/line/head controls and individual arrow removal. Contextual equipment details and same-type markup appearance/color updates. No standalone editor or SharePoint changes.
+
+## V0.27 / dashboard V0.14.96
+
+Private Studio only: aligned size and rotation handles, curve midpoint control, drawing-local customization (name, lettering, fill, border, text color), distinct key rows and unchanged coverage. Standalone editors retain their current versions; custom appearance is a Studio feature.

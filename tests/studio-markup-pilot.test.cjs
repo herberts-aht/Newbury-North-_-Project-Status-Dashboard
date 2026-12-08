@@ -23,8 +23,8 @@ assert.equal(M.handle(area,'area-rb',230,240,b,{x:200,y:200}).x2,230);
 
 const r=M.newMarker('relocate',4,1,100,200,300,200,b);
 assert.equal(M.geometry(r,15,b).polys.filter(p=>p.stroke).length,2);
-const c=M.curve(r),bend=M.handle(r,'curve',c[0],c[1]-40,b,{x:c[0],y:c[1]});
-assert.equal(bend.cy,c[1]-40);assert.equal(E.translate(bend,10,20,b).cy,bend.cy+20);
+const c=M.curveMidpoint(r),bend=M.handle(r,'curve',c[0],c[1]-40,b,{x:c[0],y:c[1]});
+assert.equal(M.curveMidpoint(bend)[1],c[1]-40);assert.equal(E.translate(bend,10,20,b).cy,bend.cy+20);
 assert.notDeepEqual(M.geometry(bend,15,b),M.geometry(r,15,b));
 assert.equal(M.handle(bend,'move-end',330,240,b,{x:300,y:200}).x2,330);
 assert(M.removeTip(n,0));assert.deepEqual([n.x,n.y],[100,200]);assert.equal(n.extraTips.length,0);
