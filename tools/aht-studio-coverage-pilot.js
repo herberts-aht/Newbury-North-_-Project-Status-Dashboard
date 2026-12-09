@@ -2,6 +2,8 @@
    Not calibrated sensor or acoustic predictions. */
 (function(root){'use strict';
 const speakers=['speaker','invspk','sub','landspk','landsub','soundbar'];
+const isAP=(d,m)=>d==='devices'&&['apind','apout'].includes(m.type);
+const defaults=[2,3.2,4.5],limits=[10,14,20],colors=['#00c655','#e8c900','#f52644'],N=12;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 function supported(d,m){return d==='lighting'?['os','oswall','oslos'].includes(m.type):d==='devices'&&speakers.includes(m.type);}
 function spec(d,m,dev,settings,iconScale=1){
@@ -15,7 +17,15 @@ function spec(d,m,dev,settings,iconScale=1){
  const angle=cone?clamp(Number.isFinite(m.fov)?m.fov:120,d==='lighting'?10:0,360):360;
  return {size,max,angle,cone:cone&&angle<360,directional:cone,radius:base*(m.size||1)*Math.max(.63,size*.5)};
 }
+// Simple conceptual rings, deliberately independent of RF obstructions.
+function rings(m){const a=defaults.map((v,i)=>clamp(Number(m.wifiRings?.[i])||v,.6,limits[i]));return [a[0],Math.max(a[0],a[1]),Math.max(a[0],a[1],a[2])];}
+function apSpec(m,settings,iconScale=1){const size=iconScale*Math.max(8,Math.min(26,.85*(settings.calPtsPerFt||settings.inchesPerFt*72||18)))*(m.size||1)*.52*(clamp(Number(m.coverageSize)||3,.6,10)/3);const wall=m.mount==='wall',angle=wall?clamp(Number(m.wifiAngle)||180,30,270):360;const shape=Array.from({length:N},(_,i)=>clamp(Number(m.wifiShape?.[i])||1,.15,2.5));return {size,radii:rings(m).map(v=>v*size),wall,angle,shape};}
+function apPoint(m,s,t,r){const f=t*(s.wall?N-1:N),i=Math.floor(f),u=f-i,a=s.shape[i%N],b=s.shape[s.wall?Math.min(i+1,N-1):(i+1)%N],smooth=u*u*(3-2*u),a0=((s.wall?-s.angle/2:0)+s.angle*t+(m.rot||0))*Math.PI/180,rr=r*(a+(b-a)*smooth);return [m.x+Math.sin(a0)*rr,m.y-Math.cos(a0)*rr];}
+function apHandles(m,settings,scale){const s=apSpec(m,settings,scale);return s.shape.map((_,i)=>apPoint(m,s,i/(s.wall?N-1:N),s.radii[2]));}
+function apReshape(m,i,dx,dy,settings,scale){const s=apSpec(m,settings,scale),p=apHandles(m,settings,scale)[i];if(!p)return m;const vx=p[0]-m.x,vy=p[1]-m.y,r=Math.hypot(vx,vy)||1,shape=s.shape.slice();shape[i]=clamp(shape[i]+(dx*vx+dy*vy)/(r*s.radii[2]),.15,2.5);return {...m,wifiShape:shape};}
+function apGeometry(m,settings,scale){if(m.showRange!==true)return {polys:[],texts:[]};const s=apSpec(m,settings,scale),alpha=Number.isFinite(m.coverageOpacity)?clamp(m.coverageOpacity/100,0,1):.09;return {polys:[2,1,0].map(i=>({pts:[...(s.wall?[[m.x,m.y]]:[]),...Array.from({length:s.wall?89:88},(_,j)=>apPoint(m,s,j/88,s.radii[i]))],fill:colors[i],stroke:colors[i],fo:alpha,so:.85,sw:1.2})),texts:[]};}
 function geometry(d,m,dev,settings,iconScale){
+ if(isAP(d,m))return apGeometry(m,settings,iconScale);
  const s=spec(d,m,dev,settings,iconScale),empty={polys:[],texts:[]};
  if(!s||m.showRange!==true||s.angle===0)return empty;
  const pts=[];if(s.cone)pts.push([m.x,m.y]);
@@ -24,5 +34,5 @@ function geometry(d,m,dev,settings,iconScale){
  const color=/^#[0-9a-f]{6}$/i.test(m.coverageColor||m.vcolor||'')?(m.coverageColor||m.vcolor):dev.color;
  return {polys:[{pts,fill:color,stroke:color,sw:1.2,fo:Number.isFinite(m.coverageOpacity)?clamp(m.coverageOpacity/100,0,1):.10,so:.65}],texts:[]};
 }
-root.StudioCoverage={supported,spec,geometry};
+root.StudioCoverage={supported,spec,geometry,isAP,rings,limits,apSpec,apHandles,apReshape};
 })(typeof window!=='undefined'?window:globalThis);

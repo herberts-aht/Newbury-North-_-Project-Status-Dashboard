@@ -25,3 +25,7 @@ Studio only: compact zoom-stable selection handles; Senstar paired-run icon, rou
 ## V0.29 / dashboard V0.14.98
 
 Studio-only eight-step navigation (Open, Discipline, Place, Adjust, Bulk, Layers, Key, Export), fixed Select/Undo/Redo and page picker; independently scrolling collapsible settings. Existing multi-selection and same-type controls moved to Bulk, no change to saved document structure or standalone tools.
+
+## V0.30 / dashboard V0.14.99
+
+Studio-only AP parity: clear mount symbols, independent green/yellow/red coverage radius controls, optional direction/shape handles, all-sheet coverage visibility and matching-type settings. Coverage is conceptual, not an RF prediction; obstructions remain in Wi-Fi. Optional first-symbol size matching remembers the chosen type size for this drawing. Persistent same-sheet, same-discipline groups move together and can be ungrouped or copied; the master JSON preserves both grouping and AP shape. Standalone tools are unchanged and may not recognize Studio-only shape/group metadata.

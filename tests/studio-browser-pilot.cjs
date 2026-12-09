@@ -9,6 +9,7 @@ const cdn={'pdf.min.js':require.resolve('pdfjs-dist/build/pdf.min.js'),'pdf.work
  const raw=await L.PDFDocument.create();for(let i=0;i<2;i++){const p=raw.addPage([612,792]);p.drawText('Synthetic sheet '+(i+1),{x:36,y:744,size:16});}
  const bytes=await raw.save(),file=path.join(temp,'synthetic.pdf');await fs.writeFile(file,bytes);
  const ctx=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});
+ await ctx.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{const el=document.getElementById('matchFirstEnabled');if(el)el.checked=false;},{once:true}));
  await ctx.route('https://cdnjs.cloudflare.com/**',async route=>{const name=new URL(route.request().url()).pathname.split('/').pop();if(cdn[name])await route.fulfill({path:cdn[name],contentType:'application/javascript',headers:{'access-control-allow-origin':'*'}});else await route.abort();});
  const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await page.goto(base+'AHT_integrated_design_studio_pilot.html');await page.locator('#start').click();assert.equal(await page.locator('#studioCloud').isVisible(),false);assert.equal(await page.locator('#saveCloudRevision').isVisible(),false);await page.locator('#pdfFile').setInputFiles(file);
@@ -26,6 +27,17 @@ const cdn={'pdf.min.js':require.resolve('pdfjs-dist/build/pdf.min.js'),'pdf.work
  await page.locator('#layerPanel summary').click();await page.locator('#keyPanel summary').click();await page.locator('#newOpen summary').click();await page.locator('[data-step="3"]').click();
  const pos=async (fx,fy)=>{const r=await page.locator('#stage').boundingBox();return {x:r.x+r.width*fx,y:r.y+r.height*fy};};
  const place=async(label,fx,fy)=>{await page.locator('#palette button').filter({hasText:label}).first().click();const p=await pos(fx,fy);await page.mouse.click(p.x,p.y);};
+ // V0.30: first symbol sizing, AP morph/coverage, persistent grouping.
+ {
+ const p=await ctx.newPage();p.on('pageerror',e=>errors.push('v30: '+e.message));await p.goto(base+'AHT_integrated_design_studio_pilot.html');await p.locator('#start').click();await p.locator('#pdfFile').setInputFiles(file);await p.locator('#status').filter({hasText:'Drawing opened'}).waitFor();
+ await p.locator('#devices').click();await p.locator('#matchFirstEnabled').check();
+ const placeAP=async(x,y)=>{await p.locator('#palette button').filter({hasText:'Indoor Wireless AP'}).click();const b=await p.locator('#stage').boundingBox();await p.mouse.click(b.x+b.width*x,b.y+b.height*y);};
+ await placeAP(.3,.35);await p.locator('#matchFirstDialog').waitFor();await p.locator('#firstSize').evaluate(e=>{e.value='150';e.dispatchEvent(new Event('input',{bubbles:true}));});await p.locator('#firstKeep').click();await placeAP(.6,.35);assert(await p.locator('#matchFirstDialog').isHidden());
+ await p.locator('#apShow').check();await p.locator('#apShapeEdit').check();const h=await p.locator('[data-ap-handle="3"]').boundingBox();assert(h);await p.mouse.move(h.x+h.width/2,h.y+h.height/2);await p.mouse.down();await p.mouse.move(h.x+h.width/2+20,h.y+h.height/2,{steps:5});await p.mouse.up();
+ await p.locator('[data-step="5"]').click();await p.locator('#groupMode').check();await p.locator('#groupAll').click();await p.locator('#groupLink').click();await p.locator('#nudgeRight').click();
+ await p.locator('#openSaveExport').click();const [dl]=await Promise.all([p.waitForEvent('download'),p.locator('#master').click()]);const work=JSON.parse(await fs.readFile(await dl.path(),'utf8')),ms=work.disciplines.devices.markers;assert.equal(ms.length,2);assert(ms.every(m=>m.size===1.5));assert(ms[0].studioGroup>0&&ms[0].studioGroup===ms[1].studioGroup);assert(ms[1].wifiShape.some(v=>v!==1));assert.equal(ms[1].showRange,true);
+ await p.locator('#closeSaveExport').click();await p.locator('#ungroupSelected').click();await p.locator('#openSaveExport').click();const [dl2]=await Promise.all([p.waitForEvent('download'),p.locator('#master').click()]);const work2=JSON.parse(await fs.readFile(await dl2.path(),'utf8'));assert(work2.disciplines.devices.markers.every(m=>!m.studioGroup));await p.close();
+ }
  // Markup parity: live symbols, drag area, curve handles, independent note appearance, JSON/PDF.
  {
  const p=await ctx.newPage();p.on('pageerror',e=>errors.push('markup: '+e.message));p.on('dialog',d=>d.accept());
