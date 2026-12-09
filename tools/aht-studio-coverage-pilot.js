@@ -34,5 +34,14 @@ function geometry(d,m,dev,settings,iconScale){
  const color=/^#[0-9a-f]{6}$/i.test(m.coverageColor||m.vcolor||'')?(m.coverageColor||m.vcolor):dev.color;
  return {polys:[{pts,fill:color,stroke:color,sw:1.2,fo:Number.isFinite(m.coverageOpacity)?clamp(m.coverageOpacity/100,0,1):.10,so:.65}],texts:[]};
 }
-root.StudioCoverage={supported,spec,geometry,isAP,rings,limits,apSpec,apHandles,apReshape};
+// Same control scheme for illustrative PIR, speaker and wall AP coverage.
+function controls(d,m,dev,settings,scale,rad=0){if(!m.showRange)return [];const ap=isAP(d,m),s=ap?apSpec(m,settings,scale):spec(d,m,dev,settings,scale);if(!s)return [];const directional=ap?s.wall:s.directional,angle=s.angle,radius=ap?s.radii[2]:s.radius,outer=Math.max(radius,rad*1.6),inner=directional?Math.max(outer*.58,rad*1.15):Math.max(radius,rad*1.15),out=[];
+ const add=(k,a,r)=>{const t=a*Math.PI/180;out.push({k,x:m.x+Math.sin(t)*r,y:m.y-Math.cos(t)*r,ox:m.x,oy:m.y});};if(directional){add('coverage-direction',m.rot||0,outer);add('coverage-angle',(m.rot||0)+angle/2,outer);}add('coverage-reach',directional?m.rot||0:0,inner);return out;
+}
+function adjustControl(d,m,dev,settings,scale,k,x,y,startX,startY){const ap=isAP(d,m),s=ap?apSpec(m,settings,scale):spec(d,m,dev,settings,scale);if(!s)return m;const n={...m},a=Math.atan2(x-m.x,m.y-y)*180/Math.PI,a0=Math.atan2(startX-m.x,m.y-startY)*180/Math.PI;
+ if(k==='coverage-direction')n.rot=((Math.round((m.rot||0)+a-a0)%360)+360)%360;
+ else if(k==='coverage-angle'){const half=s.angle/2,delta=((a-a0+540)%360)-180;n[ap?'wifiAngle':'fov']=Math.round(clamp((half+delta)*2,ap?30:d==='lighting'?10:0,ap?270:360));}
+ else if(k==='coverage-reach'){const dx=startX-m.x,dy=startY-m.y,ratio=((x-m.x)*dx+(y-m.y)*dy)/Math.max(.0001,dx*dx+dy*dy);n.coverageSize=clamp((ap?m.coverageSize||3:s.size)*ratio,ap?.6:1.2,ap?10:s.max);}
+ return n;}
+root.StudioCoverage={supported,spec,geometry,isAP,rings,limits,apSpec,apHandles,apReshape,controls,adjustControl};
 })(typeof window!=='undefined'?window:globalThis);

@@ -38,6 +38,17 @@ const cdn={'pdf.min.js':require.resolve('pdfjs-dist/build/pdf.min.js'),'pdf.work
  await p.locator('#openSaveExport').click();const [dl]=await Promise.all([p.waitForEvent('download'),p.locator('#master').click()]);const work=JSON.parse(await fs.readFile(await dl.path(),'utf8')),ms=work.disciplines.devices.markers;assert.equal(ms.length,2);assert(ms.every(m=>m.size===1.5));assert(ms[0].studioGroup>0&&ms[0].studioGroup===ms[1].studioGroup);assert(ms[1].wifiShape.some(v=>v!==1));assert.equal(ms[1].showRange,true);
  await p.locator('#closeSaveExport').click();await p.locator('#ungroupSelected').click();await p.locator('#openSaveExport').click();const [dl2]=await Promise.all([p.waitForEvent('download'),p.locator('#master').click()]);const work2=JSON.parse(await fs.readFile(await dl2.path(),'utf8'));assert(work2.disciplines.devices.markers.every(m=>!m.studioGroup));await p.close();
  }
+ // V0.31: distinguish independent camera controls in the actual browser.
+ {
+ const p=await ctx.newPage();p.on('pageerror',e=>errors.push('v31: '+e.message));await p.goto(base+'AHT_integrated_design_studio_pilot.html');await p.locator('#start').click();await p.locator('#pdfFile').setInputFiles(file);await p.locator('#status').filter({hasText:'Drawing opened'}).waitFor();
+ await p.locator('#cctv').click();await p.locator('#palette button').filter({hasText:'Fixed Camera'}).click();const stage=await p.locator('#stage').boundingBox(),center={x:stage.x+stage.width*.5,y:stage.y+stage.height*.5};await p.mouse.click(center.x,center.y);
+ const read=async()=>[Number(await p.locator('#rot').inputValue()),Number(await p.locator('#cameraFov').inputValue()),Number(await p.locator('#cameraReach').inputValue())];
+ const drag=async(kind,calc)=>{const l=p.locator('[data-cctv-handle="'+kind+'"]');const b=await l.boundingBox();assert(b);assert(b.width>=12);const x=b.x+b.width/2,y=b.y+b.height/2;const [nx,ny]=calc(x,y);await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(nx,ny,{steps:5});await p.mouse.up();};
+ const first=await read();assert.equal(await p.locator('[data-cctv-handle=direction]').getAttribute('fill'),'#ffe500');assert.equal(await p.locator('[data-cctv-handle=reach]').evaluate(e=>e.tagName.toLowerCase()),'rect');
+ await drag('direction',(x,y)=>[center.x+(center.y-y),center.y+(x-center.x)]);const turned=await read();assert(Math.abs(turned[0]-90)<3);assert.equal(turned[1],first[1]);assert.equal(turned[2],first[2]);
+ await drag('reach',(x,y)=>[center.x+1.5*(x-center.x),center.y+1.5*(y-center.y)]);const longer=await read();assert.equal(longer[0],turned[0]);assert.equal(longer[1],turned[1]);assert(longer[2]>turned[2]);
+ await drag('angle',(x,y)=>[center.x+(center.y-y),center.y+(x-center.x)]);const wider=await read();assert.equal(wider[0],longer[0]);assert.equal(wider[2],longer[2]);assert.notEqual(wider[1],longer[1]);await p.close();
+ }
  // Markup parity: live symbols, drag area, curve handles, independent note appearance, JSON/PDF.
  {
  const p=await ctx.newPage();p.on('pageerror',e=>errors.push('markup: '+e.message));p.on('dialog',d=>d.accept());

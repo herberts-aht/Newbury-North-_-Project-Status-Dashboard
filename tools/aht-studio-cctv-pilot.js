@@ -152,8 +152,25 @@ if(m.type==='pole3'&&m.showRange!==false&&vis.cameraCones!==false)for(const h of
 if(m.type==='lidar360'&&m.showRange!==false){const r=clamp(m.radiusRef??m.radiusFt,.05,500,.5)*Math.max(8,Math.min(28,Math.max(page?.width||1000,page?.height||1000)/58)),c=m.circleColor||dev.color,fill=m.fillEnabled&&vis.lidar360Fills!==false,stroke=m.showOutline!==false&&vis.lidar360Outlines!==false;if(fill||stroke)p.polys.push({pts:polyFor('circle',m.x,m.y,r*2,0),fill:fill?c:null,fo:clamp(m.fillOpacity,0,100,20)/100,stroke:stroke?c:null,sw:clamp(m.circleLineWidth,1,16,3)});}
 return p;}
 function defaults(m,settings){m.layoutStage=settings.layoutMode==='proposed'?'proposed':'initial';const d=DEV[m.type];if(d.preview){m.showRange=true;m.fov=d.preview==='circle'?360:80;}if(m.type==='ptz'){m.size=.45;m.fov=120;}if(m.type==='pole3'){m.heads=heads(m);m.showRange=true;}if(m.type==='lidar')m.length=18;if(m.type==='lidar360')Object.assign(m,{radiusRef:.5,showOutline:true,circleLineWidth:3,circleColor:d.color,fillEnabled:false,fillOpacity:20,showRange:true});return m;}
-// Drawing handles share the same geometry and limits as the coverage preview.
-function handles(m,d){const a=DEV[m.type],out=[];function add(o,rot,fov,reach,index,circle=false){const r=d*Math.max(.63,clamp(reach,1.2,32,4.2)*.5);for(const [kind,angle] of [['reach',rot],...(!circle?[['angle',rot+fov/2]]:[])]){const t=angle*Math.PI/180;out.push({kind,index,x:o.x+Math.sin(t)*r,y:o.y-Math.cos(t)*r});}}if(a.preview)add(m,m.rot||0,m.fov??80,m.coverageSize??(a.preview==='circle'?3.5:4.2),-1,a.preview==='circle');if(m.type==='pole3')heads(m).forEach((h,i)=>{if(h.kind!=='lidar')add(poleHeadPosition(m,h,d),(m.rot||0)+(h.rel||0)+(h.aimOffset||0),h.fov??80,h.reach??4.2,i);});return out;}
-function adjustHandle(m,d,index,kind,x,y){const n=JSON.parse(JSON.stringify(m)),h=index<0?n:heads(n)[index],o=index<0?n:poleHeadPosition(n,h,d),rot=index<0?(n.rot||0):((n.rot||0)+(h.rel||0)+(h.aimOffset||0)),bearing=angle360(Math.atan2(x-o.x,o.y-y)*180/Math.PI),delta=((bearing-rot+540)%360)-180;if(kind==='angle'){h.fov=Math.round(clamp(Math.abs(delta)*2,10,360,80));}else{h[index<0?'coverageSize':'reach']=Math.round(clamp(Math.hypot(x-o.x,y-o.y)*2/d,1.2,32,4.2)*10)/10;if(index<0){if(DEV[n.type].preview!=='circle')n.rot=Math.round(bearing);}else h.aimOffset=Math.round(((bearing-(n.rot||0)-(h.rel||0)+540)%360)-180);}if(index>=0)n.heads=heads(n);return n;}
+// Independent controls: direction on the centre ray, width at its edge, reach on the inner ray.
+function handles(m,d,page,base=d/(m.size||1)){const a=DEV[m.type],out=[];if(!a)return out;
+ function add(o,rot,fov,r,index,directional,field,value,min,max,angleField='fov'){
+ const outer=Math.max(r,d*1.5),inner=directional?Math.max(outer*.58,d*.85):Math.max(r,d*.9);
+ const addHandle=(kind,angle,rr)=>{const t=angle*Math.PI/180;out.push({kind,index,x:o.x+Math.sin(t)*rr,y:o.y-Math.cos(t)*rr,ox:o.x,oy:o.y,rot,field,value,min,max,angleField});};
+ if(directional){addHandle('direction',rot,outer);if(angleField)addHandle('angle',rot+fov/2,outer);}
+ addHandle('reach',directional?rot:0,inner);
+ }
+ function camera(o,rot,fov,value,index,circle=false){const v=clamp(value,1.2,32,circle?3.5:4.2);add(o,rot,fov,d*Math.max(.63,v*.5),index,!circle,index<0?'coverageSize':'reach',v,1.2,32);}
+ function lidar(o,rot,h,index){const v=clamp(h.length,4,80,18);add(o,rot,0,v*base*.32,index,true,'length',v,4,80,null);}
+ if(a.preview&&m.showRange!==false)camera(m,m.rot||0,m.fov??80,m.coverageSize,-1,a.preview==='circle');
+ if(m.type==='lidar')lidar(m,m.rot||0,m,-1);
+ if(m.type==='lidar360'&&m.showRange!==false){const v=clamp(m.radiusRef??m.radiusFt,.05,500,.5),r=v*Math.max(8,Math.min(28,Math.max(page?.width||1000,page?.height||1000)/58));add(m,0,360,r,-1,false,'radiusRef',v,.05,500,null);}
+ if(m.type==='pole3')heads(m).forEach((h,i)=>{const o=poleHeadPosition(m,h,d),rot=(m.rot||0)+(h.rel||0)+(h.aimOffset||0);if(h.kind==='lidar')lidar(o,rot,h,i);else if(m.showRange!==false&&h.showRange!==false)camera(o,rot,h.fov??80,h.reach,i);});return out;
+}
+function adjustHandle(m,d,index,kind,x,y,page){const source=handles(m,d,page).find(q=>q.index===index&&q.kind===kind);if(!source)return m;const n=JSON.parse(JSON.stringify(m)),hs=heads(n),h=index<0?n:hs[index],o={x:source.ox,y:source.oy},bearing=angle360(Math.atan2(x-o.x,o.y-y)*180/Math.PI),delta=((bearing-source.rot+540)%360)-180;
+ if(kind==='angle')h.fov=Math.round(clamp(Math.abs(delta)*2,10,360,80));
+ else if(kind==='direction'){if(index<0)n.rot=Math.round(bearing)%360;else h.aimOffset=Math.round(((bearing-(n.rot||0)-(h.rel||0)+540)%360)-180);}
+ else if(kind==='reach'){const dx=source.x-o.x,dy=source.y-o.y,ratio=((x-o.x)*dx+(y-o.y)*dy)/Math.max(.0001,dx*dx+dy*dy);h[source.field]=Math.round(clamp(source.value*ratio,source.min,source.max,source.value)*100)/100;}
+ if(index>=0)n.heads=hs;return n;}
 root.StudioCCTV={config,iconParts,symbols,coverage,defaults,heads,route,routeParts,routeVertex,newPoleHead,handles,adjustHandle};if(root.StudioSymbols)root.StudioSymbols.cctv=root.StudioCCTV;
 })(typeof window!=='undefined'?window:globalThis);

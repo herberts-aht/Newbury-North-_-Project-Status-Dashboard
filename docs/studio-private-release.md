@@ -29,3 +29,7 @@ Studio-only eight-step navigation (Open, Discipline, Place, Adjust, Bulk, Layers
 ## V0.30 / dashboard V0.14.99
 
 Studio-only AP parity: clear mount symbols, independent green/yellow/red coverage radius controls, optional direction/shape handles, all-sheet coverage visibility and matching-type settings. Coverage is conceptual, not an RF prediction; obstructions remain in Wi-Fi. Optional first-symbol size matching remembers the chosen type size for this drawing. Persistent same-sheet, same-discipline groups move together and can be ungrouped or copied; the master JSON preserves both grouping and AP shape. Standalone tools are unchanged and may not recognize Studio-only shape/group metadata.
+
+## V0.31 / dashboard V0.15.00
+
+Studio-only independent on-plan coverage controls: yellow direction handle with centre line, white viewing-angle handle, and blue square distance handle for cameras (including individual pole heads), PIRs, directional speakers and wall APs. LiDAR direction and length are independent; omnidirectional objects only expose applicable range controls. Wi-Fi heat-map directional APs receive the visible direction handle while preserving their native RF shape editing. Selection controls do not appear in exported PDFs. Standalone editors unchanged.
