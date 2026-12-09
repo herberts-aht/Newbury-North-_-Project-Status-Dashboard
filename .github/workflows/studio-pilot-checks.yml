@@ -1,7 +1,7 @@
 name: Studio pilot checks
 on:
   push:
-    branches: [pilot/integrated-design-studio, release/studio-private-01492, release/studio-private-01493, release/studio-private-01494, release/studio-private-01495, release/studio-private-01496, release/studio-private-01497]
+    branches: [pilot/integrated-design-studio, release/studio-private-01492, release/studio-private-01493, release/studio-private-01494, release/studio-private-01495, release/studio-private-01496, release/studio-private-01497, release/studio-private-01498]
   workflow_dispatch:
 permissions:
   contents: read

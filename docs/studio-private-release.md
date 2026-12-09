@@ -21,3 +21,7 @@ Private Studio only: aligned size and rotation handles, curve midpoint control, 
 ## V0.28 / dashboard V0.14.97
 
 Studio only: compact zoom-stable selection handles; Senstar paired-run icon, rounded screen/PDF geometry, independent editable route waypoints; drawing completion dock for Senstar and freeform Wi-Fi obstructions.
+
+## V0.29 / dashboard V0.14.98
+
+Studio-only eight-step navigation (Open, Discipline, Place, Adjust, Bulk, Layers, Key, Export), fixed Select/Undo/Redo and page picker; independently scrolling collapsible settings. Existing multi-selection and same-type controls moved to Bulk, no change to saved document structure or standalone tools.
