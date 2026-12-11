@@ -103,6 +103,18 @@ function roundRectPoly(cx, cy, w, h, r) {
   return pts;
 }
 function tvLabelScaleOf(m){const n=Number(m?.tvLabelScale);return Number.isFinite(n)&&n>0?Math.max(.4,Math.min(1.6,n)):1;}
+function adjustTvLabel(m,label,mode,dx,dy,bounds){
+  const out={...m};if(!label||!Number.isFinite(dx)||!Number.isFinite(dy))return out;
+  if(mode==='tv-label'){
+    const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+    out.tvLabelDx=(Number(m.tvLabelDx)||0)+clamp(label.lx+dx,0,bounds.width)-label.lx;
+    out.tvLabelDy=(Number(m.tvLabelDy)||0)+clamp(label.ly+dy,0,bounds.height)-label.ly;
+  }else if(mode==='tv-label-resize'){
+    const w=label.labelW/2,h=label.labelH/2,ratio=1+(w*dx+h*dy)/(w*w+h*h);
+    out.tvLabelScale=Math.max(.4,Math.min(1.6,tvLabelScaleOf(m)*ratio));
+  }
+  return out;
+}
 const wScreen=(s,fs)=>String(s).length*fs*.62;
 function tvLabelGeometry(dev,cx,cy,d){
   const angle=(Number(dev.direction)||0)*Math.PI/180,ca=Math.cos(angle),sa=Math.sin(angle);
@@ -157,15 +169,16 @@ function iconParts(dev, cx, cy, d) {
           // Wall-mounted monitors are screen-only; no desktop pedestal or bracket.
         }
         if(dev.tvLabelVisible!==false){
-          const L=tvLabelGeometry(dev,cx,cy,d),[a,b]=[L.start,L.end],dist=Math.hypot(b[0]-a[0],b[1]-a[1]);
-          if(dist>Math.max(d*.18,.5)){
+          const L=tvLabelGeometry(dev,cx,cy,d),[a,b]=[L.start,L.end],dist=Math.hypot(b[0]-a[0],b[1]-a[1]),ink=/^#[0-9a-f]{6}$/i.test(dev.tvLabelColor||'')?dev.tvLabelColor:dev.color;
+          P.tvLabel=L;
+          if(dev.tvLabelLeader!==false&&dist>Math.max(d*.18,.5)){
             const half=Math.max(.35,d*.045)/2,nx=-(b[1]-a[1])/dist*half,ny=(b[0]-a[0])/dist*half;
-            P.polys.push({pts:[[a[0]+nx,a[1]+ny],[b[0]+nx,b[1]+ny],[b[0]-nx,b[1]-ny],[a[0]-nx,a[1]-ny]],fill:dev.color,stroke:null,sw:0,noHit:true});
+            P.polys.push({pts:[[a[0]+nx,a[1]+ny],[b[0]+nx,b[1]+ny],[b[0]-nx,b[1]-ny],[a[0]-nx,a[1]-ny]],fill:ink,stroke:null,sw:0,noHit:true});
           }
-          P.polys.push({pts:[[-L.labelW/2,-L.labelH/2],[L.labelW/2,-L.labelH/2],[L.labelW/2,L.labelH/2],[-L.labelW/2,L.labelH/2]].map(([x,y])=>[L.lx+x,L.ly+y]),fill:'#ffffff',stroke:dev.color,sw:Math.max(.45,d*.055*tvLabelScaleOf(dev)),handle:'tv-label'});
+          P.polys.push({pts:[[-L.labelW/2,-L.labelH/2],[L.labelW/2,-L.labelH/2],[L.labelW/2,L.labelH/2],[-L.labelW/2,L.labelH/2]].map(([x,y])=>[L.lx+x,L.ly+y]),fill:'#ffffff',stroke:ink,sw:Math.max(.45,d*.055*tvLabelScaleOf(dev)),handle:'tv-label'});
           const title=String(dev.tvLabelText||'TV'),subtitle=String(dev.tvLabelSub||'');
-          P.texts.push({s:title,x:L.lx,y:L.ly+(subtitle?-L.fs*.12:L.fs*.34),size:L.fs,color:dev.color,noHit:true});
-          if(subtitle)P.texts.push({s:subtitle,x:L.lx,y:L.ly+L.fs*.67,size:L.fs*.48,color:dev.color,noHit:true});
+          P.texts.push({s:title,x:L.lx,y:L.ly+(subtitle?-L.fs*.12:L.fs*.34),size:L.fs,color:ink,noHit:true});
+          if(subtitle)P.texts.push({s:subtitle,x:L.lx,y:L.ly+L.fs*.67,size:L.fs*.48,color:ink,noHit:true});
         }
       } else if(st==='avScreen'){
         P.polys.push({pts:rectangle(w*.96,Math.max(h*.3,d*.14)),fill:'#e3e9eb',stroke:dev.color,sw:d*.035});
@@ -249,5 +262,5 @@ function iconParts(dev, cx, cy, d) {
   }
   return P;
 }
-return {config:{"title":"AHT Device Locations — Audio / Displays / Wi-Fi / Theater","fileTag":"Device Locations","iconScale":1.25,"devices":[{"key":"speaker","label":"Speaker (SPK)","style":"tile","color":"#ff7f00","glyph":"SPK","preview":"circle","kind":"point"},{"key":"invspk","label":"Invisible speaker","style":"tile","color":"#2776bb","fill":"#addef7","glyph":"SPK","preview":"circle","kind":"point"},{"key":"sub","label":"Subwoofer (SUB)","style":"tile","color":"#ffbf00","glyph":"SUB","preview":"circle","kind":"point"},{"key":"landspk","label":"Landscape Speaker","style":"speakerSymbol","color":"#3a8d59","fill":"#e9fbef","glyph":"LSP","preview":"cone","kind":"point"},{"key":"landsub","label":"Landscape Subwoofer","style":"speakerSymbol","color":"#687b29","fill":"#f0f5d5","glyph":"LSUB","preview":"cone","kind":"point"},{"key":"soundbar","label":"Soundbar","style":"soundbarSymbol","color":"#8350b8","fill":"#f6edfe","glyph":"SB","preview":"cone","kind":"point"},{"key":"tv","label":"TV / Display","style":"avRectangle","color":"#304f94","fill":"#eef4ff","glyph":"TV","kind":"point","rotatable":true},{"key":"touchpanel","label":"Crestron Touch Panel","style":"avTouchPanel","color":"#286c89","fill":"#e4f5fa","glyph":"TP","kind":"point","rotatable":true},{"key":"monitor","label":"Computer / Surveillance Monitor","style":"avMonitor","color":"#137d98","fill":"#effaff","glyph":"MON","kind":"point","rotatable":true},{"key":"apind","label":"Indoor Wireless AP","style":"avAccessPoint","color":"#078b7e","fill":"#e6fcf6","glyph":"AP","kind":"point","rotatable":true},{"key":"apout","label":"Outdoor Wireless AP","style":"avAccessPoint","color":"#177969","fill":"#edfcf3","glyph":"AP","kind":"point","rotatable":true},{"key":"projector","label":"Projector","style":"avProjector","color":"#784da4","fill":"#f7f0ff","glyph":"PROJ","kind":"point","rotatable":true},{"key":"screenfixed","label":"Fixed Projection Screen","style":"avScreen","color":"#8e5555","fill":"#fff6f2","glyph":"FIX","kind":"point","rotatable":true},{"key":"screenmotor","label":"Motorized Projection Screen","style":"avScreen","color":"#ae6a38","fill":"#fff8ed","glyph":"MTR","kind":"point","rotatable":true},{"key":"addmark","label":"ADDED device (green ring)","style":"addring","color":"#39ff14","overlay":true,"kind":"point"},{"key":"rmmark","label":"REMOVE existing (red ring + X)","style":"rmring","color":"#e00000","overlay":true,"kind":"point"}],"preview":{"title":"Illustrative Speaker Coverage","presets":[{"name":"Small","r":5},{"name":"Medium","r":8},{"name":"Large","r":12}],"defaultPreset":1,"disclaimer":"Illustrative relative guide only; not acoustic modeling or verified distance. PDF coverage export is optional and off by default."}},iconParts};})()};
+return {config:{"title":"AHT Device Locations — Audio / Displays / Wi-Fi / Theater","fileTag":"Device Locations","iconScale":1.25,"devices":[{"key":"speaker","label":"Speaker (SPK)","style":"tile","color":"#ff7f00","glyph":"SPK","preview":"circle","kind":"point"},{"key":"invspk","label":"Invisible speaker","style":"tile","color":"#2776bb","fill":"#addef7","glyph":"SPK","preview":"circle","kind":"point"},{"key":"sub","label":"Subwoofer (SUB)","style":"tile","color":"#ffbf00","glyph":"SUB","preview":"circle","kind":"point"},{"key":"landspk","label":"Landscape Speaker","style":"speakerSymbol","color":"#3a8d59","fill":"#e9fbef","glyph":"LSP","preview":"cone","kind":"point"},{"key":"landsub","label":"Landscape Subwoofer","style":"speakerSymbol","color":"#687b29","fill":"#f0f5d5","glyph":"LSUB","preview":"cone","kind":"point"},{"key":"soundbar","label":"Soundbar","style":"soundbarSymbol","color":"#8350b8","fill":"#f6edfe","glyph":"SB","preview":"cone","kind":"point"},{"key":"tv","label":"TV / Display","style":"avRectangle","color":"#304f94","fill":"#eef4ff","glyph":"TV","kind":"point","rotatable":true},{"key":"touchpanel","label":"Crestron Touch Panel","style":"avTouchPanel","color":"#286c89","fill":"#e4f5fa","glyph":"TP","kind":"point","rotatable":true},{"key":"monitor","label":"Computer / Surveillance Monitor","style":"avMonitor","color":"#137d98","fill":"#effaff","glyph":"MON","kind":"point","rotatable":true},{"key":"apind","label":"Indoor Wireless AP","style":"avAccessPoint","color":"#078b7e","fill":"#e6fcf6","glyph":"AP","kind":"point","rotatable":true},{"key":"apout","label":"Outdoor Wireless AP","style":"avAccessPoint","color":"#177969","fill":"#edfcf3","glyph":"AP","kind":"point","rotatable":true},{"key":"projector","label":"Projector","style":"avProjector","color":"#784da4","fill":"#f7f0ff","glyph":"PROJ","kind":"point","rotatable":true},{"key":"screenfixed","label":"Fixed Projection Screen","style":"avScreen","color":"#8e5555","fill":"#fff6f2","glyph":"FIX","kind":"point","rotatable":true},{"key":"screenmotor","label":"Motorized Projection Screen","style":"avScreen","color":"#ae6a38","fill":"#fff8ed","glyph":"MTR","kind":"point","rotatable":true},{"key":"addmark","label":"ADDED device (green ring)","style":"addring","color":"#39ff14","overlay":true,"kind":"point"},{"key":"rmmark","label":"REMOVE existing (red ring + X)","style":"rmring","color":"#e00000","overlay":true,"kind":"point"}],"preview":{"title":"Illustrative Speaker Coverage","presets":[{"name":"Small","r":5},{"name":"Medium","r":8},{"name":"Large","r":12}],"defaultPreset":1,"disclaimer":"Illustrative relative guide only; not acoustic modeling or verified distance. PDF coverage export is optional and off by default."}},iconParts,tvLabelGeometry,adjustTvLabel};})()};
 
