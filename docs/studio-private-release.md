@@ -37,3 +37,7 @@ Studio-only independent on-plan coverage controls: yellow direction handle with 
 ## V0.32 / dashboard V0.15.01
 
 TV and monitor callouts move independently of the device body, resize using a corner handle or sidebar slider, and support editable text, independent ink color, leader visibility, hide/show and reset. Callout geometry participates in undo/redo, master JSON and device JSON; shared geometry is used by PDF exports. Owner gate, existing SharePoint isolation and standalone editor source are unchanged. Standalone editors may ignore new optional color and leader fields.
+
+## V0.33 / dashboard V0.15.02
+
+Optional object-attached notes across all six disciplines, separate from existing standalone annotation objects. Notes have relative position, size, text, color, fill, arrow and individual visibility; global visibility is saved in the master. Manufacturer and model appear in native SVG hover titles. Notes use their own PDF optional-content layer per included discipline, with independent export include and initial-visibility controls. Flat exports include individually visible notes when requested. Master and discipline JSON preserve note metadata; older standalone editors may ignore or discard it. Existing authorization and SharePoint configuration unchanged.
