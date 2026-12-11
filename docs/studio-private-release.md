@@ -41,3 +41,7 @@ TV and monitor callouts move independently of the device body, resize using a co
 ## V0.33 / dashboard V0.15.02
 
 Optional object-attached notes across all six disciplines, separate from existing standalone annotation objects. Notes have relative position, size, text, color, fill, arrow and individual visibility; global visibility is saved in the master. Manufacturer and model appear in native SVG hover titles. Notes use their own PDF optional-content layer per included discipline, with independent export include and initial-visibility controls. Flat exports include individually visible notes when requested. Master and discipline JSON preserve note metadata; older standalone editors may ignore or discard it. Existing authorization and SharePoint configuration unchanged.
+
+## V0.34 / dashboard V0.15.03
+
+Expandable device-category sublayers across all six disciplines, individual coverage and annotation visibility, visible/total sheet counts, seven built-in visibility presets and up to 30 custom named views in master JSON. Visibility changes are undoable and do not change locks or marker data. Hidden parent device groups suppress their coverage and attached notes; global toggles remain independent. Selecting a placement tool reveals its group. The on-screen key reflects visible objects; Match visible sublayers configures detailed PDF export without changing the drawing. Existing standalone files and SharePoint authorization/configuration are unchanged. Older master JSON defaults to all groups visible.
