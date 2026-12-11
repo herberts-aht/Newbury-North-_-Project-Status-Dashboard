@@ -77,7 +77,7 @@ async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,key
   }
   }
   for(const d of noteDisciplines){const markers=(items[d]||[]).filter(m=>m.studioNote&&m.studioNote.visible!==false&&(!detailed||selected.enabled[d].includes(groupFor(d,m))));if(!markers.length)continue;const draw=()=>{for(const m of markers)drawParts(page,vp,root.StudioMarkup.attachedGeometry(m,vp),font,lib);};if(groups)groups.withLayer(page,'studio_'+d+'_attached_notes',draw);else draw();}
-  if(state.key?.enabled&&keyFor){const draw=()=>drawParts(page,vp,keyFor(keyState,p,selected.included,vp),font,lib);if(groups)groups.withLayer(page,'studio_key',draw);else draw();}
+  if(state.key?.enabled&&keyFor){const draw=()=>drawParts(page,vp,keyFor(keyState,p,selected.included,vp,false,(d,m)=>!detailed||selected.enabled[d].includes(groupFor(d,m))),font,lib);if(groups)groups.withLayer(page,'studio_key',draw);else draw();}
  }
  return doc.save();
 }
