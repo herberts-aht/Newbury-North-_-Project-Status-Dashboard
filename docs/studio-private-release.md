@@ -33,3 +33,7 @@ Studio-only AP parity: clear mount symbols, independent green/yellow/red coverag
 ## V0.31 / dashboard V0.15.00
 
 Studio-only independent on-plan coverage controls: yellow direction handle with centre line, white viewing-angle handle, and blue square distance handle for cameras (including individual pole heads), PIRs, directional speakers and wall APs. LiDAR direction and length are independent; omnidirectional objects only expose applicable range controls. Wi-Fi heat-map directional APs receive the visible direction handle while preserving their native RF shape editing. Selection controls do not appear in exported PDFs. Standalone editors unchanged.
+
+## V0.32 / dashboard V0.15.01
+
+TV and monitor callouts move independently of the device body, resize using a corner handle or sidebar slider, and support editable text, independent ink color, leader visibility, hide/show and reset. Callout geometry participates in undo/redo, master JSON and device JSON; shared geometry is used by PDF exports. Owner gate, existing SharePoint isolation and standalone editor source are unchanged. Standalone editors may ignore new optional color and leader fields.
