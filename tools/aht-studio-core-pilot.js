@@ -47,6 +47,33 @@ function importMaster(state,work,allowed){
  for(const d of Object.keys(TAGS)){const part=next.disciplines?.[d];if(!part||!part.settings||!next.layers?.[d]||typeof next.layers[d].visible!=='boolean'||typeof next.layers[d].locked!=='boolean')throw Error('Incomplete master state.');validateMarkers(part.markers,next.source,allowed[d]||[]);if(d==='access')validateAccess(part.markers,part.settings);if(Object.values(part.settings.pageRotations||{}).some(v=>Number(v)%360!==0))throw Error('Rotated work unsupported.');}
  return next;
 }
+// V0.35: validated batch import; no source session is mutated during preview.
+function inspectImport(state,work,allowed){if(!work||typeof work!=='object'||Array.isArray(work))throw Error('Invalid JSON work file.');if(work.schema){const master=importMaster(state,work,allowed);return {master,parts:Object.keys(TAGS).map(d=>({d,part:master.disciplines[d]}))};}const incoming=importDiscipline(state,work,allowed);return {master:null,parts:[{d:incoming.discipline,part:incoming.state.disciplines[incoming.discipline]}]};}
+function stable(value){if(Array.isArray(value))return '['+value.map(stable).join(',')+']';if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+stable(value[k])).join(',')+'}';return JSON.stringify(value);}
+function calibration(settings){return stable({inchesPerFt:Number(settings.inchesPerFt)||.25,calPtsPerFt:Number(settings.calPtsPerFt)||null,pageScales:settings.pageScales||{},pageCalibrations:settings.pageCalibrations||{}});}
+function mergePart(existing,incoming,d){
+ const a=existing.markers,b=incoming.markers;
+ if(!a.length)return {part:clone(incoming),overlaps:0,remapped:0,settingsDiffer:false};
+ if(!b.length)return {part:clone(existing),overlaps:0,remapped:0,settingsDiffer:false};
+ if(calibration(existing.settings)!==calibration(incoming.settings))throw Error('Drawing scales/calibration differ. Use Replace, or align the source calibration before merging.');
+ const ids=new Set(a.map(m=>m.id)),mapping=new Map(),groupIds=new Set(a.map(m=>m.studioGroup).filter(Boolean)),groupMap=new Map();
+ let next=nextId([...a,...b]),groupNext=1,remapped=0;
+ const key=m=>[m.type,m.page||1,m.x,m.y,m.x2??'',m.y2??''].join('|'),anchors=new Set(a.map(key));let overlaps=0;
+ for(const m of b){if(anchors.has(key(m)))overlaps++;anchors.add(key(m));let id=m.id;if(ids.has(id)){while(ids.has(next))next++;id=next++;if(!Number.isSafeInteger(id))throw Error('Marker ID capacity exceeded.');remapped++;}ids.add(id);mapping.set(m.id,id);}
+ const copies=b.map(m=>{const n=clone(m);n.id=mapping.get(m.id);if(n.studioGroup){if(!groupMap.has(n.studioGroup)){while(groupIds.has(groupNext))groupNext++;if(groupNext>1000000000)throw Error('Group ID capacity exceeded.');groupMap.set(n.studioGroup,groupNext);groupIds.add(groupNext++);}n.studioGroup=groupMap.get(n.studioGroup);}if(d==='access'&&n.doorRef!=null)n.doorRef=mapping.get(n.doorRef);return n;});
+ const settings=clone(existing.settings);const settingsDiffer=stable(existing.settings)!==stable(incoming.settings);
+ // Existing display/type defaults remain authoritative. Add missing type defaults without overwriting.
+ for(const k of ['studioSizes','tvTypeColors'])if(incoming.settings[k]&&typeof incoming.settings[k]==='object')settings[k]={...incoming.settings[k],...settings[k]};
+ return {part:{markers:[...clone(a),...copies],settings},overlaps,remapped,settingsDiffer};
+}
+function batchImport(state,rows,allowed){identity(state.source);const next=clone(state),report=[];let selected=0,removed=0,overlaps=0,added=0;
+ for(const row of rows){if(row.mode==='skip')continue;const {d,part,mode}=row;if(!validDiscipline(d)||!['merge','replace'].includes(mode))throw Error('Invalid import choice.');if(next.layers[d].locked)throw Error(TAGS[d]+': unlock the discipline before importing.');
+ try{validateMarkers(part.markers,next.source,allowed[d]);if(d==='access')validateAccess(part.markers,part.settings);const old=next.disciplines[d];const result=mode==='replace'?{part:clone(part),overlaps:0,remapped:0,settingsDiffer:false}:mergePart(old,part,d);
+ validateMarkers(result.part.markers,next.source,allowed[d]);if(d==='access')validateAccess(result.part.markers,result.part.settings);
+ next.disciplines[d]=result.part;const lost=mode==='replace'?old.markers.length:0;report.push({d,mode,before:old.markers.length,incoming:part.markers.length,after:result.part.markers.length,removed:lost,overlaps:result.overlaps,remapped:result.remapped,settingsDiffer:result.settingsDiffer});removed+=lost;overlaps+=result.overlaps;added+=part.markers.length;selected++;
+ }catch(e){throw Error(TAGS[d]+': '+e.message);}}
+ return {state:next,report,selected,removed,overlaps,added};
+}
 const nextId=markers=>markers.reduce((max,m)=>Math.max(max,m.id),0)+1;
-root.StudioCore={TAGS,markupTypes,clone,fresh,identity,validateSource,validateMarkers,exportDiscipline,importDiscipline,importMaster,nextId,normalizeSublayers,captureVisibility,restoreVisibility,normalizePresets};
+root.StudioCore={TAGS,markupTypes,clone,fresh,identity,validateSource,validateMarkers,exportDiscipline,importDiscipline,importMaster,nextId,normalizeSublayers,captureVisibility,restoreVisibility,normalizePresets,inspectImport,batchImport,mergePart};
 })(typeof window!=='undefined'?window:globalThis);
