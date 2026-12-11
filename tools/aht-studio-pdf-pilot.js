@@ -41,7 +41,7 @@ function drawParts(page,vp,parts,font,lib){
   page.drawText(s,{x:p[0]-Math.cos(theta)*w/2,y:p[1]-Math.sin(theta)*w/2,size:fs,font,color:safeColor(t.color,lib),rotate:lib.degrees(theta*180/Math.PI)});
  }
 }
-async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,keyFor,coverageFor,includeCoverage=false,lib=root.PDFLib,layerEngine=root.AHTPdfLayers}){
+async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,keyFor,coverageFor,includeCoverage=false,includeAttachedNotes=true,attachedNotesVisible=true,lib=root.PDFLib,layerEngine=root.AHTPdfLayers}){
  if(!bytes||!sourceDoc||!lib)throw Error('Open a PDF and ensure PDF export libraries are available.');
  root.StudioCore.identity(state.source);
  const detailed=Object.values(options).some(o=>o?.details);const selected=detailed?detailPlan(options,includeCoverage):plan(options);
@@ -51,6 +51,8 @@ async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,key
  const font=await doc.embedFont(lib.StandardFonts.HelveticaBold);
  if(state.key?.enabled&&keyFor&&layered){selected.definitions.push({id:'studio_key',name:'Drawing Key - Combined'});selected.visibility.studio_key=true;}
  if(!detailed&&includeCoverage&&coverageFor&&layered)for(const d of selected.included){selected.definitions.push({id:'studio_'+d+'_coverage',name:labels[d]+' - Illustrative coverage'});selected.visibility['studio_'+d+'_coverage']=options[d].visible===true;}
+ const noteDisciplines=includeAttachedNotes?selected.included.filter(d=>state.disciplines[d].markers.some(m=>m.studioNote&&m.studioNote.visible!==false)):[];
+ if(layered)for(const d of noteDisciplines){const id='studio_'+d+'_attached_notes';selected.definitions.push({id,name:labels[d]+' - Attached object notes'});selected.visibility[id]=options[d].visible===true&&attachedNotesVisible;}
  const groups=layered?layerEngine.create(doc,lib,{definitions:selected.definitions,visibility:selected.visibility}):null;
  const pageIndex=root.StudioPerformance.index(state,selected.included),keyState=detailed&&state.key?.enabled?root.StudioCore.clone(state):state;if(detailed&&state.key?.enabled)for(const d of selected.included)keyState.disciplines[d].markers=keyState.disciplines[d].markers.filter(m=>selected.enabled[d].includes(groupFor(d,m)));
  for(let p=1;p<=doc.getPageCount();p++){const items=pageIndex.get(p)||{},cov=new Map();const getCoverage=(d,m)=>{const k=d+':'+m.id;if(!cov.has(k))cov.set(k,coverageFor(d,m,state));return cov.get(k);};
@@ -64,6 +66,7 @@ async function build({bytes,sourceDoc,state,options,layered,allowed,partsFor,key
    if(groups)groups.withLayer(page,'studio_'+d,draw);else draw();
   }
   }
+  for(const d of noteDisciplines){const markers=(items[d]||[]).filter(m=>m.studioNote&&m.studioNote.visible!==false);if(!markers.length)continue;const draw=()=>{for(const m of markers)drawParts(page,vp,root.StudioMarkup.attachedGeometry(m,vp),font,lib);};if(groups)groups.withLayer(page,'studio_'+d+'_attached_notes',draw);else draw();}
   if(state.key?.enabled&&keyFor){const draw=()=>drawParts(page,vp,keyFor(keyState,p,selected.included,vp),font,lib);if(groups)groups.withLayer(page,'studio_key',draw);else draw();}
  }
  return doc.save();
