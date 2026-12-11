@@ -8,7 +8,7 @@
 
 const APP_CONFIG = Object.freeze({
   appName: "AHT Project Control",
-  version: "0.15.01",
+  version: "0.15.02",
   buildDate: "2026-12-07",
 
   // Development stays fully local until Entra and hosting are approved.
