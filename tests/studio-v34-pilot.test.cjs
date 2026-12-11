@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+require('../tools/aht-studio-core-pilot.js');require('../tools/aht-studio-pdf-pilot.js');
+const C=globalThis.StudioCore,P=globalThis.StudioPDF,s=C.fresh();
+for(const [d,t,g] of [['lighting','os','pir'],['lighting','kgw','gateways'],['devices','tv','video'],['devices','sub','subs'],['devices','apout','network_outdoor'],['shades','d_ms','drapery'],['access','maglock','locks'],['access','reader','readers'],['cctv','omnitrax','omni'],['wifi','wall','walls']])assert.equal(P.groupFor(d,{type:t}),g);
+const tv={type:'tv',x:20,y:30},cam={type:'cam'},lidar={type:'lidar360'},cov={polys:[{pts:[[0,0],[1,0],[1,1]],fill:'#123456',stroke:'#654321',sw:1}],texts:[]};
+assert(P.markerVisible(s,'devices',tv));P.setSub(s,'devices','video',false);assert(!P.markerVisible(s,'devices',tv));assert(s.layers.devices.visible);assert(P.markerVisible(s,'devices',{type:'touchpanel'}));
+P.setSub(s,'cctv','camera_border',false);assert.equal(P.visibleCoverage(s,'cctv',cam,cov).polys.length,1);assert.equal(P.visibleCoverage(s,'cctv',cam,cov).polys[0].stroke,null);
+P.setSub(s,'cctv','camera_fill',false);assert.equal(P.visibleCoverage(s,'cctv',cam,cov).polys.length,0);assert.equal(P.visibleCoverage(s,'cctv',lidar,cov).polys.length,2);
+const ap={type:'apind'};assert.equal(P.visibleCoverage(s,'devices',ap,cov).polys.length,1);P.setSub(s,'devices','ap_coverage',false);assert.equal(P.visibleCoverage(s,'devices',ap,cov).polys.length,0);
+const view=C.captureVisibility(s);s.layers.devices.locked=true;P.applyPreset(s,'cameras');assert(s.layers.cctv.visible);assert(!s.layers.devices.visible);assert(P.markerVisible(s,'cctv',cam));assert(!P.markerVisible(s,'cctv',lidar));assert(!s.showCoverage);assert(s.layers.devices.locked);
+C.restoreVisibility(s,view);assert(!P.markerVisible(s,'devices',tv));assert(s.layers.devices.locked);assert(s.layers.devices.visible);
+P.applyPreset(s,'no_omni');assert(!P.markerVisible(s,'cctv',{type:'omnitrax'}));assert(P.markerVisible(s,'cctv',lidar));P.applyPreset(s,'no_lidar');assert(!P.markerVisible(s,'cctv',lidar));assert(P.markerVisible(s,'cctv',{type:'omnitrax'}));
+P.applyPreset(s,'clean');assert(!P.groupVisible(s,'devices','attached_notes'));assert(!P.markerVisible(s,'devices',{type:'arrow_note'}));assert(P.markerVisible(s,'devices',tv));P.applyPreset(s,'all');assert(P.groupVisible(s,'devices','attached_notes'));assert(s.layers.devices.locked);
+s.source={pdfName:'test.pdf',pdfHash:'hash',pageCount:1,pageDimensions:{1:{width:600,height:800,rotation:0,view:[0,0,600,800]}}};s.visibilityPresets=[{name:'Presentation',view}];C.restoreVisibility(s,view);const out=C.importMaster(s,s,Object.fromEntries(Object.keys(C.TAGS).map(d=>[d,[]])));assert.deepEqual(out.visibilityPresets,s.visibilityPresets);assert.deepEqual(out.sublayers,s.sublayers);assert.equal(out.showCoverage,s.showCoverage);
+console.log('V0.34 discipline classification, sublayers, coverage, presets, locks and JSON passed');
