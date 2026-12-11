@@ -29,14 +29,14 @@ function apply(p,m,a,x,y,size){
   for(const q of polys){if(m.symbolFill&&q.fill)q.fill=m.symbolFill;if(m.symbolBorder){q.stroke=m.symbolBorder;q.sw=q.sw||Math.max(.25,size*.025);}}
  }else{
   const b=polys[idx];if(b){
-   if(m.symbolFill){const old=b.fill;b.fill=m.symbolFill;for(const q of polys){if(q!==b&&q.fill===old&&q.stroke&&m.type!=='pole3')q.fill=m.symbolFill;}
+   if(m.symbolFill){const old=b.fill;b.fill=m.symbolFill;for(const q of polys){if(q!==b&&q.fill===old&&q.stroke&&m.type!=='pole3'&&q.handle!=='tv-label')q.fill=m.symbolFill;}
     // Display/panel inner panels and occupancy center should follow their customized body.
     if(['avRectangle','avMonitor','avTouchPanel','occupancy','repeater'].includes(a?.style)&&polys[idx+1]?.fill)polys[idx+1].fill=m.symbolFill;
    }
-   if(m.symbolBorder){const old=b.stroke;b.stroke=m.symbolBorder;b.sw=b.sw||Math.max(.35,size*.06);for(const q of polys)if(q!==b&&q.stroke===old&&old&&m.type!=='pole3')q.stroke=m.symbolBorder;}
+   if(m.symbolBorder){const old=b.stroke;b.stroke=m.symbolBorder;b.sw=b.sw||Math.max(.35,size*.06);for(const q of polys)if(q!==b&&q.stroke===old&&old&&m.type!=='pole3'&&!(q.handle==='tv-label'&&m.tvLabelColor))q.stroke=m.symbolBorder;}
   }
  }
- if(m.symbolTextColor)for(const t of texts)if(m.type!=='pole3'||Math.hypot(t.x-x,t.y-y)<=size*.55)t.color=m.symbolTextColor;
+ if(m.symbolTextColor)for(const t of texts)if((m.type!=='pole3'||Math.hypot(t.x-x,t.y-y)<=size*.55)&&!(m.tvLabelColor&&['tv','monitor'].includes(m.type)&&t.noHit))t.color=m.symbolTextColor;
  if(m.symbolLetter&&polys.length){
   // For a compound pole retain the individual head labels. Replace only the central glyph.
   const body=polys[idx],xs=body.pts.map(q=>q[0]),ys=body.pts.map(q=>q[1]);
